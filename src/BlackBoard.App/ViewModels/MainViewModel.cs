@@ -16,6 +16,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly PackageCatalogService _catalogService;
     private readonly PackageDownloaderService _downloaderService;
     private readonly ServerProcessManager _processManager;
+    private readonly HostsFileService _hostsService;
+    private readonly LocalSiteHostService _localSiteHost;
     private readonly AppSettings _settings;
     private List<PortInfo> _allPorts;
     private List<CatalogPackage> _allCatalogPackages = [];
@@ -70,6 +72,8 @@ public sealed partial class MainViewModel : ObservableObject
         PackageCatalogService catalogService,
         PackageDownloaderService downloaderService,
         ServerProcessManager processManager,
+        HostsFileService hostsService,
+        LocalSiteHostService localSiteHost,
         AppSettings settings,
         List<PortInfo> initialPorts,
         CatalogManifest initialManifest,
@@ -80,6 +84,8 @@ public sealed partial class MainViewModel : ObservableObject
         _catalogService = catalogService;
         _downloaderService = downloaderService;
         _processManager = processManager;
+        _hostsService = hostsService;
+        _localSiteHost = localSiteHost;
         _settings = settings;
         _allPorts = initialPorts;
 
@@ -96,6 +102,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         LoadManifestIntoCollections(initialManifest);
         ActiveCatalogTab = InstalledCount > 0 ? "Installed" : "Available";
+        _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
         ApplyPortFilter();
     }
 
@@ -225,7 +232,11 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public void ShutdownServers() => _processManager.StopAll();
+    public void ShutdownServers()
+    {
+        _processManager.StopAll();
+        _localSiteHost.StopAll();
+    }
 
     [RelayCommand]
     private async Task RefreshPortsAsync()
@@ -290,6 +301,14 @@ public sealed partial class MainViewModel : ObservableObject
         OpenAddSiteDialogRequested?.Invoke(DefaultWwwRoot);
     }
 
+    [RelayCommand]
+    private void SyncWindowsHosts()
+    {
+        var (_, hostMsg) = _hostsService.SyncHosts(Sites);
+        var (_, routerMsg) = _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
+        StatusBanner = $"{hostMsg} {routerMsg}";
+    }
+
     public void AddCreatedSite(LocalSite site)
     {
         Sites.Insert(0, site);
@@ -308,8 +327,13 @@ public sealed partial class MainViewModel : ObservableObject
             scaffoldNote = $" • Could not create index.php ({ex.Message})";
         }
 
+        var (hostsOk, hostsMsg) = _hostsService.SyncHosts(Sites);
+        _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
+
         ActiveSection = "Sites";
-        StatusBanner = $"Created {site.Domain} ({site.WebServer} • {site.Runtime}){scaffoldNote}";
+        StatusBanner = hostsOk
+            ? $"Created {site.Domain} ({site.WebServer} • {site.Runtime}){scaffoldNote} • Live!"
+            : $"Created {site.Domain}{scaffoldNote} • {hostsMsg}";
     }
 
     [RelayCommand]
@@ -319,6 +343,7 @@ public sealed partial class MainViewModel : ObservableObject
         Sites.Remove(site);
         _settings.Sites.Remove(site);
         _settingsService.Save(_settings);
+        _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
         StatusBanner = $"Removed site {site.Domain}.";
     }
 
@@ -343,7 +368,17 @@ public sealed partial class MainViewModel : ObservableObject
     private void OpenSiteInBrowser(LocalSite? site)
     {
         if (site is null) return;
-        BrowserUrl = site.PreviewUrl;
+
+        // Ensure starter index.php exists, hosts is mapped, and local HTTP router is listening
+        try { SiteScaffoldService.EnsureStarterPage(site); } catch { }
+        if (!_hostsService.AreDomainsMapped([site]))
+            _hostsService.SyncHosts(Sites);
+
+        _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
+
+        // Built-in router serves HTTP cleanly on the configured port
+        string url = $"http://{site.Domain}{(site.Port is 80 or <= 0 ? "" : $":{site.Port}")}";
+        BrowserUrl = url;
         ActiveSection = "Browser";
         NavigateBrowserRequested?.Invoke(BrowserUrl);
         StatusBanner = $"Opened {BrowserUrl} in BlackBoard Browser (F12 for DevTools).";

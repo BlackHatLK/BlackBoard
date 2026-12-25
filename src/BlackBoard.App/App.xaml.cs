@@ -28,6 +28,8 @@ public partial class App : Application
         var catalogService = new PackageCatalogService();
         var downloaderService = new PackageDownloaderService();
         var processManager = new ServerProcessManager();
+        var hostsService = new HostsFileService();
+        var localSiteHost = new LocalSiteHostService();
 
         splash.UpdateStatus("Scanning active Windows ports...", 50);
         var initialPorts = await Task.Run(() => portScanner.GetListeningPorts());
@@ -42,6 +44,8 @@ public partial class App : Application
             catalogService,
             downloaderService,
             processManager,
+            hostsService,
+            localSiteHost,
             settings,
             initialPorts,
             manifest,

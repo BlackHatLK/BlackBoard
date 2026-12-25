@@ -221,7 +221,7 @@
                             CornerRadius="6"
                             Padding="10,8">
                         <CheckBox x:Name="SslCheckBox"
-                                  IsChecked="True"
+                                  IsChecked="False"
                                   Checked="UpdatePreviewUrl"
                                   Unchecked="UpdatePreviewUrl"
                                   Foreground="{DynamicResource TextPrimaryBrush}"
