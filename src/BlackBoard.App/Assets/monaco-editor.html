@@ -23,7 +23,8 @@
   <script>
     let monacoEditor = null;
     let isSettingValue = false;
-    let pendingState = { content: "", language: "plaintext", theme: "vs-dark" };
+    let wordWrapEnabled = false;
+    let pendingState = { content: "", language: "plaintext", theme: "blackboard-dark" };
 
     function postToHost(payload) {
       if (window.chrome && window.chrome.webview) {
@@ -34,7 +35,7 @@
     function applyTheme(mode) {
       const isLight = (mode || "").toLowerCase() === "light";
       document.body.classList.toggle("light", isLight);
-      const themeName = isLight ? "vs" : "vs-dark";
+      const themeName = isLight ? "blackboard-light" : "blackboard-dark";
       pendingState.theme = themeName;
       if (window.monaco && monacoEditor) {
         monaco.editor.setTheme(themeName);
@@ -55,14 +56,36 @@
         }
         isSettingValue = false;
       } else {
-        const fb = document.getElementById("fallback");
-        fb.value = pendingState.content;
+        document.getElementById("fallback").value = pendingState.content;
       }
     }
 
     function requestSaveFromHost() {
       const val = monacoEditor ? monacoEditor.getValue() : document.getElementById("fallback").value;
       postToHost({ type: "save", content: val });
+    }
+
+    function runEditorAction(action) {
+      if (!monacoEditor) return;
+      monacoEditor.focus();
+      switch (action) {
+        case "undo":
+          monacoEditor.trigger("toolbar", "undo", null);
+          break;
+        case "redo":
+          monacoEditor.trigger("toolbar", "redo", null);
+          break;
+        case "find":
+          monacoEditor.getAction("actions.find")?.run();
+          break;
+        case "format":
+          monacoEditor.getAction("editor.action.formatDocument")?.run();
+          break;
+        case "wrap":
+          wordWrapEnabled = !wordWrapEnabled;
+          monacoEditor.updateOptions({ wordWrap: wordWrapEnabled ? "on" : "off" });
+          break;
+      }
     }
 
     function enableFallback() {
@@ -83,6 +106,36 @@
     if (typeof require !== "undefined") {
       require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs" } });
       require(["vs/editor/editor.main"], function () {
+        monaco.editor.defineTheme("blackboard-dark", {
+          base: "vs-dark",
+          inherit: true,
+          rules: [],
+          colors: {
+            "editor.background": "#14171D",
+            "editorGutter.background": "#15181E",
+            "editor.lineHighlightBackground": "#1D222C",
+            "editorLineNumber.foreground": "#525D70",
+            "editorLineNumber.activeForeground": "#CBD5E1",
+            "minimap.background": "#14171D",
+            "scrollbarSlider.background": "#2B88B855",
+            "scrollbarSlider.hoverBackground": "#2B88B8AA"
+          }
+        });
+
+        monaco.editor.defineTheme("blackboard-light", {
+          base: "vs",
+          inherit: true,
+          rules: [],
+          colors: {
+            "editor.background": "#FFFFFF",
+            "editorGutter.background": "#F4F6FA",
+            "editor.lineHighlightBackground": "#EEF2F7",
+            "editorLineNumber.foreground": "#94A3B8",
+            "editorLineNumber.activeForeground": "#0F172A",
+            "minimap.background": "#FFFFFF"
+          }
+        });
+
         monacoEditor = monaco.editor.create(document.getElementById("editor"), {
           value: pendingState.content,
           language: pendingState.language,

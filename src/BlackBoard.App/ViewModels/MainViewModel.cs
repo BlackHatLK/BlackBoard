@@ -66,12 +66,18 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _editorLineNumbers = "1";
     [ObservableProperty] private bool _isEditorDirty;
     [ObservableProperty] private string _newCodeFileName = string.Empty;
+    [ObservableProperty] private string _newItemMode = string.Empty; // "", "File", "Folder"
+    [ObservableProperty] private string _selectedExplorerFolder = string.Empty;
+    public bool IsCreatingExplorerItem => !string.IsNullOrEmpty(NewItemMode);
+    public string NewItemPlaceholder => NewItemMode == "Folder" ? "folder-name" : "filename.php";
+
     private bool _isLoadingEditorFile;
     private LocalSite? _pendingSilentShareSite;
 
     public event Action<string, string, string>? EditorFileLoaded;
     public event Action<string>? EditorThemeChanged;
     public event Action? RequestMonacoSave;
+    public event Action<string>? RequestMonacoAction;
 
     public ObservableCollection<PortInfo> Ports { get; } = [];
     public ObservableCollection<FileTreeNode> SiteFileTree { get; } = [];
@@ -249,6 +255,50 @@ public sealed partial class MainViewModel : ObservableObject
             IsEditorDirty = true;
     }
 
+    partial void OnNewItemModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsCreatingExplorerItem));
+        OnPropertyChanged(nameof(NewItemPlaceholder));
+    }
+
+    [RelayCommand]
+    private void BeginNewFile()
+    {
+        NewCodeFileName = string.Empty;
+        NewItemMode = "File";
+    }
+
+    [RelayCommand]
+    private void BeginNewFolder()
+    {
+        NewCodeFileName = string.Empty;
+        NewItemMode = "Folder";
+    }
+
+    [RelayCommand]
+    private void CancelNewExplorerItem()
+    {
+        NewCodeFileName = string.Empty;
+        NewItemMode = string.Empty;
+    }
+
+    [RelayCommand]
+    private void RunMonacoAction(string action)
+    {
+        RequestMonacoAction?.Invoke(action);
+    }
+
+    public void SelectExplorerNode(FileTreeNode? node)
+    {
+        if (node is null) return;
+        SelectedExplorerFolder = node.IsDirectory
+            ? node.FullPath
+            : (Path.GetDirectoryName(node.FullPath) ?? SelectedCodeSite?.DocumentRoot ?? string.Empty);
+
+        if (!node.IsDirectory && File.Exists(node.FullPath))
+            LoadFileIntoEditor(node.FullPath);
+    }
+
     [RelayCommand]
     private void CreateNewCodeFile()
     {
@@ -256,25 +306,40 @@ public sealed partial class MainViewModel : ObservableObject
         string name = NewCodeFileName.Trim();
         if (string.IsNullOrWhiteSpace(name))
         {
-            StatusBanner = "Enter a filename (e.g. style.css or about.php).";
+            StatusBanner = $"Enter a {(NewItemMode == "Folder" ? "folder" : "file")} name.";
             return;
         }
 
+        string baseDir = !string.IsNullOrWhiteSpace(SelectedExplorerFolder) && Directory.Exists(SelectedExplorerFolder)
+            ? SelectedExplorerFolder
+            : SelectedCodeSite.DocumentRoot;
+
         try
         {
-            Directory.CreateDirectory(SelectedCodeSite.DocumentRoot);
-            string target = Path.Combine(SelectedCodeSite.DocumentRoot, name);
-            if (!File.Exists(target))
-                File.WriteAllText(target, string.Empty);
+            Directory.CreateDirectory(baseDir);
+            string target = Path.Combine(baseDir, name.Replace('/', Path.DirectorySeparatorChar));
+
+            if (NewItemMode == "Folder")
+            {
+                Directory.CreateDirectory(target);
+                StatusBanner = $"Created folder '{name}' in {SelectedCodeSite.Domain}.";
+            }
+            else
+            {
+                string? parent = Path.GetDirectoryName(target);
+                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                if (!File.Exists(target)) File.WriteAllText(target, string.Empty);
+                LoadFileIntoEditor(target);
+                StatusBanner = $"Created file '{name}' in {SelectedCodeSite.Domain}.";
+            }
 
             NewCodeFileName = string.Empty;
+            NewItemMode = string.Empty;
             LoadCodeSiteTree();
-            LoadFileIntoEditor(target);
-            StatusBanner = $"Created {name} in {SelectedCodeSite.Domain}.";
         }
         catch (Exception ex)
         {
-            StatusBanner = $"Could not create file: {ex.Message}";
+            StatusBanner = $"Could not create item: {ex.Message}";
         }
     }
 

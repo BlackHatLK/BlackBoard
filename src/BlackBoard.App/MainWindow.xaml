@@ -277,8 +277,12 @@
 
                             <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                                 <DockPanel Margin="0,0,0,6">
-                                    <TextBlock Text="CODE EXPLORER" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                                    <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="↻" ToolTip="Refresh File Tree" Style="{StaticResource SubtleButtonStyle}" Padding="6,2" Command="{Binding RefreshCodeTreeCommand}" />
+                                    <TextBlock Text="EXPLORER" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Content="📄+" ToolTip="New File" Style="{StaticResource SubtleButtonStyle}" Padding="5,2" FontSize="10.5" Command="{Binding BeginNewFileCommand}" Margin="0,0,3,0" />
+                                        <Button Content="📁+" ToolTip="New Folder" Style="{StaticResource SubtleButtonStyle}" Padding="5,2" FontSize="10.5" Command="{Binding BeginNewFolderCommand}" Margin="0,0,3,0" />
+                                        <Button Content="↻" ToolTip="Refresh File Tree" Style="{StaticResource SubtleButtonStyle}" Padding="6,2" FontSize="11" Command="{Binding RefreshCodeTreeCommand}" />
+                                    </StackPanel>
                                 </DockPanel>
 
                                 <!-- Top Site Selector Dropdown -->
@@ -288,37 +292,44 @@
                                           Style="{StaticResource ModernComboBoxStyle}"
                                           Margin="0,0,0,6" />
 
-                                <!-- Quick New File Bar -->
-                                <Grid>
+                                <!-- VS Code Inline New File / New Folder Input (shown on demand) -->
+                                <Grid Margin="0,0,0,4">
+                                    <Grid.Style>
+                                        <Style TargetType="Grid">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsCreatingExplorerItem}" Value="True">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Grid.Style>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBox Grid.Column="0"
+                                    <TextBox x:Name="NewExplorerItemBox"
+                                             Grid.Column="0"
                                              Text="{Binding NewCodeFileName, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="New filename (e.g. style.css)"
+                                             ToolTip="{Binding NewItemPlaceholder}"
                                              Style="{StaticResource ModernTextBoxStyle}"
+                                             KeyDown="NewExplorerItemBox_KeyDown"
                                              Margin="0,0,4,0" />
-                                    <Button Grid.Column="1" Content="+" ToolTip="Create File" Style="{StaticResource AccentButtonStyle}" Padding="8,4" Command="{Binding CreateNewCodeFileCommand}" />
+                                    <Button Grid.Column="1" Content="✓" ToolTip="Create" Style="{StaticResource AccentButtonStyle}" Padding="7,4" Command="{Binding CreateNewCodeFileCommand}" Margin="0,0,3,0" />
+                                    <Button Grid.Column="2" Content="✕" ToolTip="Cancel" Style="{StaticResource SubtleButtonStyle}" Padding="6,4" Command="{Binding CancelNewExplorerItemCommand}" />
                                 </Grid>
                             </StackPanel>
 
-                            <!-- VS Code-style File Tree with Color-Coded Badges -->
+                            <!-- VS Code-style File Tree with Custom Dark/Light Selection Template -->
                             <TreeView ItemsSource="{Binding SiteFileTree}"
                                       Background="Transparent"
                                       BorderThickness="0"
+                                      ItemContainerStyle="{StaticResource VsCodeTreeViewItemStyle}"
                                       SelectedItemChanged="FileTree_SelectedItemChanged">
-                                <TreeView.ItemContainerStyle>
-                                    <Style TargetType="TreeViewItem">
-                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                                        <Setter Property="FontSize" Value="12" />
-                                        <Setter Property="Padding" Value="2,2" />
-                                        <Setter Property="IsExpanded" Value="True" />
-                                    </Style>
-                                </TreeView.ItemContainerStyle>
                                 <TreeView.ItemTemplate>
                                     <HierarchicalDataTemplate ItemsSource="{Binding Children}">
-                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                        <StackPanel Orientation="Horizontal" Margin="0,1">
                                             <Border Background="{DynamicResource InputBgBrush}"
                                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                                                     BorderThickness="1"
@@ -467,12 +478,17 @@
                         </Grid.Style>
 
                         <DockPanel>
-                            <!-- Editor Tab & Action Bar -->
-                            <Border DockPanel.Dock="Top" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8">
+                            <!-- Editor Tab & IDE Action Bar -->
+                            <Border DockPanel.Dock="Top" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="💾 Save (Ctrl+S)" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveOpenFileCommand}" Margin="0,0,6,0" />
-                                        <Button Content="🌐 Preview Site" Style="{StaticResource SubtleButtonStyle}" Command="{Binding OpenSiteInBrowserCommand}" CommandParameter="{Binding SelectedCodeSite}" />
+                                        <Button Content="↩" ToolTip="Undo (Ctrl+Z)" Style="{StaticResource SubtleButtonStyle}" Padding="7,4" Command="{Binding RunMonacoActionCommand}" CommandParameter="undo" Margin="0,0,3,0" />
+                                        <Button Content="↪" ToolTip="Redo (Ctrl+Y)" Style="{StaticResource SubtleButtonStyle}" Padding="7,4" Command="{Binding RunMonacoActionCommand}" CommandParameter="redo" Margin="0,0,5,0" />
+                                        <Button Content="Find" ToolTip="Find &amp; Replace (Ctrl+F)" Style="{StaticResource SubtleButtonStyle}" Command="{Binding RunMonacoActionCommand}" CommandParameter="find" Margin="0,0,4,0" />
+                                        <Button Content="Wrap" ToolTip="Toggle Word Wrap" Style="{StaticResource SubtleButtonStyle}" Command="{Binding RunMonacoActionCommand}" CommandParameter="wrap" Margin="0,0,4,0" />
+                                        <Button Content="Format" ToolTip="Format Document" Style="{StaticResource SubtleButtonStyle}" Command="{Binding RunMonacoActionCommand}" CommandParameter="format" Margin="0,0,6,0" />
+                                        <Button Content="💾 Save" ToolTip="Save File (Ctrl+S)" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveOpenFileCommand}" Margin="0,0,5,0" />
+                                        <Button Content="🌐 Preview" Style="{StaticResource SubtleButtonStyle}" Command="{Binding OpenSiteInBrowserCommand}" CommandParameter="{Binding SelectedCodeSite}" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding OpenFileName}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
@@ -488,7 +504,6 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <TextBlock Text="{Binding OpenFilePath, StringFormat='   {0}'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>

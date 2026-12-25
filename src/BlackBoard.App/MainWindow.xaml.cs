@@ -35,6 +35,7 @@ public partial class MainWindow : Window
         _viewModel.EditorFileLoaded += async (content, lang, theme) => await PushFileToMonacoAsync(content, lang, theme);
         _viewModel.EditorThemeChanged += async theme => await PushThemeToMonacoAsync(theme);
         _viewModel.RequestMonacoSave += async () => await TriggerMonacoSaveAsync();
+        _viewModel.RequestMonacoAction += async action => await RunMonacoActionAsync(action);
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -189,8 +190,22 @@ public partial class MainWindow : Window
 
     private void FileTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
-        if (e.NewValue is FileTreeNode node && !node.IsDirectory)
-            _viewModel.OpenCodeFileCommand.Execute(node);
+        if (e.NewValue is FileTreeNode node)
+            _viewModel.SelectExplorerNode(node);
+    }
+
+    private void NewExplorerItemBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            _viewModel.CreateNewCodeFileCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            _viewModel.CancelNewExplorerItemCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void ImportPackage_Click(object sender, RoutedEventArgs e)
@@ -287,6 +302,16 @@ public partial class MainWindow : Window
         try
         {
             await CodeWebView.CoreWebView2.ExecuteScriptAsync("requestSaveFromHost();");
+        }
+        catch { }
+    }
+
+    private async Task RunMonacoActionAsync(string action)
+    {
+        if (!_codeWebViewInitialized || !_monacoReady) return;
+        try
+        {
+            await CodeWebView.CoreWebView2.ExecuteScriptAsync($"runEditorAction({JsonSerializer.Serialize(action)});");
         }
         catch { }
     }
