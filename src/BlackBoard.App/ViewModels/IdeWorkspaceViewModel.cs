@@ -120,6 +120,7 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
     public event Action<string, string>? MonacoThemeChanged;                  // themeMode, accentHex
     public event Action<string>? MonacoRequestSave;                           // path (or "*" for all)
     public event Action<string>? MonacoRunAction;                             // action name
+    public event Action? RequestFocusEditor;
 
     public IdeWorkspaceViewModel(
         ObservableCollection<LocalSite> sites,
@@ -262,7 +263,10 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
             : (Path.GetDirectoryName(node.FullPath) ?? SelectedSite?.DocumentRoot ?? string.Empty);
 
         if (openIfFile && !node.IsDirectory && !node.IsNew && File.Exists(node.FullPath))
+        {
+            RequestFocusEditor?.Invoke();
             OpenFile(node.FullPath);
+        }
     }
 
     // ────────────────────────── INLINE NEW FILE / FOLDER / RENAME ──────────────────────────
@@ -688,7 +692,11 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private void SelectTab(EditorTab? tab)
     {
-        if (tab is not null) ActiveTab = tab;
+        if (tab is not null)
+        {
+            RequestFocusEditor?.Invoke();
+            ActiveTab = tab;
+        }
     }
 
     [RelayCommand]

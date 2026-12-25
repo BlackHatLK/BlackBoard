@@ -152,35 +152,71 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 1. Streamlined Far-Left Activity Rail (Crisp Vector Icons) -->
+                <!-- 1. Streamlined Far-Left Activity Rail (Crisp Vector Icons + Active Accent Bar) -->
                 <Border Grid.Column="0"
                         Background="{DynamicResource TopBarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,1,0"
-                        Padding="4,8">
-                    <StackPanel HorizontalAlignment="Center">
+                        Padding="0,8">
+                    <StackPanel HorizontalAlignment="Stretch">
                         <!-- Dashboard Grid Icon -->
-                        <Button ToolTip="Main Dashboard (Sites, Servers &amp; Ports)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard">
-                            <Path Width="16" Height="16" Stretch="Uniform"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
-                        </Button>
-                        <!-- VS Code Explorer Files Icon -->
-                        <Button ToolTip="Code Explorer &amp; IDE Editor" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding OpenCodeExplorerCommand}">
-                            <Path Width="16" Height="16" Stretch="Uniform"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  StrokeThickness="1.7"
-                                  Fill="Transparent"
-                                  Data="M8,3 H15 L20,8 V21 H8 Z M15,3 V8 H20 M4,7 V21 H14" />
-                        </Button>
+                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Dashboard">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Button ToolTip="Main Dashboard (Sites, Servers &amp; Ports)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard">
+                                <Path Width="16" Height="16" Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
+                            </Button>
+                        </Border>
+                        <!-- VS Code Explorer & Editor Icon -->
+                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Code">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Button ToolTip="Code Explorer &amp; VS Code IDE Editor" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding OpenCodeExplorerCommand}">
+                                <Path Width="16" Height="16" Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.7"
+                                      Fill="Transparent"
+                                      Data="M8,3 H15 L20,8 V21 H8 Z M15,3 V8 H20 M4,7 V21 H14" />
+                            </Button>
+                        </Border>
                         <!-- In-App Browser Globe Icon -->
-                        <Button ToolTip="In-App Browser + DevTools (F12)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser">
-                            <Path Width="16" Height="16" Stretch="Uniform"
-                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  StrokeThickness="1.7"
-                                  Fill="Transparent"
-                                  Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 M2,12 H22 M12,2 A15,15 0 0,1 12,22 A15,15 0 0,1 12,2" />
-                        </Button>
+                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Browser">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Button ToolTip="In-App Browser + DevTools (F12)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser">
+                                <Path Width="16" Height="16" Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.7"
+                                      Fill="Transparent"
+                                      Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 M2,12 H22 M12,2 A15,15 0 0,1 12,22 A15,15 0 0,1 12,2" />
+                            </Button>
+                        </Border>
                     </StackPanel>
                 </Border>
 
@@ -956,8 +992,9 @@
                             <Border DockPanel.Dock="Top" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="6" Margin="0,0,0,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,6,0">
-                                        <Button Content="←" Style="{StaticResource SubtleButtonStyle}" Click="BrowserBack_Click" Margin="0,0,4,0" />
-                                        <Button Content="↻" Style="{StaticResource SubtleButtonStyle}" Click="BrowserReload_Click" />
+                                        <Button Content="← Code" ToolTip="Return to Code Editor" Style="{StaticResource AccentButtonStyle}" Command="{Binding OpenCodeExplorerCommand}" Margin="0,0,6,0" />
+                                        <Button Content="←" ToolTip="Browser Back" Style="{StaticResource SubtleButtonStyle}" Click="BrowserBack_Click" Margin="0,0,4,0" />
+                                        <Button Content="↻" ToolTip="Reload Page" Style="{StaticResource SubtleButtonStyle}" Click="BrowserReload_Click" />
                                     </StackPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
                                         <Button Content="Desktop" Style="{StaticResource SubtleButtonStyle}" Click="ViewportDesktop_Click" Margin="0,0,4,0" />

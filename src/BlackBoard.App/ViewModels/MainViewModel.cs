@@ -129,6 +129,7 @@ public sealed partial class MainViewModel : ObservableObject
             site => OpenSiteInBrowser(site),
             () => CurrentTheme,
             () => AccentHex);
+        Ide.RequestFocusEditor += () => ActiveSection = "Code";
 
         _tunnelService.StageChanged += stage =>
             Application.Current?.Dispatcher.Invoke(() =>
