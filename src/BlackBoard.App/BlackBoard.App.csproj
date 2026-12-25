@@ -29,6 +29,7 @@
   <ItemGroup>
     <Resource Include="Assets\BlackBoard.ico" />
     <Resource Include="Assets\BlackBoard.png" />
+    <None Include="Assets\monaco-editor.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\catalog.json" Link="catalog.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -1,4 +1,6 @@
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -6,6 +8,7 @@ using BlackBoard.App.ViewModels;
 using BlackBoard.App.Views;
 using BlackBoard.Core.Models;
 using BlackBoard.Core.Services;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
 namespace BlackBoard.App;
@@ -17,6 +20,8 @@ public partial class MainWindow : Window
 
     private readonly MainViewModel _viewModel;
     private bool _webViewInitialized;
+    private bool _codeWebViewInitialized;
+    private bool _monacoReady;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -27,6 +32,9 @@ public partial class MainWindow : Window
         _viewModel.NavigateBrowserRequested += async url => await NavigateBrowserAsync(url);
         _viewModel.DownloadPackageRequested += OnDownloadPackageRequested;
         _viewModel.OpenAddSiteDialogRequested += OnOpenAddSiteDialogRequested;
+        _viewModel.EditorFileLoaded += async (content, lang, theme) => await PushFileToMonacoAsync(content, lang, theme);
+        _viewModel.EditorThemeChanged += async theme => await PushThemeToMonacoAsync(theme);
+        _viewModel.RequestMonacoSave += async () => await TriggerMonacoSaveAsync();
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -43,6 +51,7 @@ public partial class MainWindow : Window
     {
         ClampToWorkArea();
         await EnsureWebViewAsync();
+        await EnsureCodeWebViewAsync();
     }
 
     /// <summary>
@@ -194,6 +203,92 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog() == true)
             _viewModel.ImportManualPackageCommand.Execute(dialog.FileName);
+    }
+
+    private async Task EnsureCodeWebViewAsync()
+    {
+        if (_codeWebViewInitialized) return;
+        try
+        {
+            await CodeWebView.EnsureCoreWebView2Async();
+            _codeWebViewInitialized = true;
+            CodeWebView.CoreWebView2.WebMessageReceived += CodeWebView_WebMessageReceived;
+
+            string htmlPath = Path.Combine(AppContext.BaseDirectory, "Assets", "monaco-editor.html");
+            if (File.Exists(htmlPath))
+            {
+                CodeWebView.CoreWebView2.NavigateToString(File.ReadAllText(htmlPath));
+            }
+        }
+        catch { }
+    }
+
+    private async void CodeWebView_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
+            string type = doc.RootElement.GetProperty("type").GetString() ?? string.Empty;
+
+            if (type == "ready")
+            {
+                _monacoReady = true;
+                if (!string.IsNullOrEmpty(_viewModel.OpenFilePath))
+                {
+                    await PushFileToMonacoAsync(
+                        _viewModel.EditorContent,
+                        MainViewModel.DetectMonacoLanguage(_viewModel.OpenFileName),
+                        _viewModel.CurrentTheme);
+                }
+                else
+                {
+                    await PushThemeToMonacoAsync(_viewModel.CurrentTheme);
+                }
+            }
+            else if (type == "dirty")
+            {
+                _viewModel.MarkEditorDirty();
+            }
+            else if (type == "save")
+            {
+                string content = doc.RootElement.GetProperty("content").GetString() ?? string.Empty;
+                _viewModel.CommitEditorSave(content);
+            }
+        }
+        catch { }
+    }
+
+    private async Task PushFileToMonacoAsync(string content, string language, string theme)
+    {
+        await EnsureCodeWebViewAsync();
+        if (!_codeWebViewInitialized || !_monacoReady) return;
+        try
+        {
+            string script = $"setFileContent({JsonSerializer.Serialize(content)}, {JsonSerializer.Serialize(language)}, {JsonSerializer.Serialize(theme)});";
+            await CodeWebView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch { }
+    }
+
+    private async Task PushThemeToMonacoAsync(string theme)
+    {
+        if (!_codeWebViewInitialized || !_monacoReady) return;
+        try
+        {
+            string script = $"applyTheme({JsonSerializer.Serialize(theme)});";
+            await CodeWebView.CoreWebView2.ExecuteScriptAsync(script);
+        }
+        catch { }
+    }
+
+    private async Task TriggerMonacoSaveAsync()
+    {
+        if (!_codeWebViewInitialized || !_monacoReady) return;
+        try
+        {
+            await CodeWebView.CoreWebView2.ExecuteScriptAsync("requestSaveFromHost();");
+        }
+        catch { }
     }
 
     private async Task EnsureWebViewAsync()

@@ -303,7 +303,7 @@
                                 </Grid>
                             </StackPanel>
 
-                            <!-- File Tree -->
+                            <!-- VS Code-style File Tree with Color-Coded Badges -->
                             <TreeView ItemsSource="{Binding SiteFileTree}"
                                       Background="Transparent"
                                       BorderThickness="0"
@@ -312,15 +312,29 @@
                                     <Style TargetType="TreeViewItem">
                                         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                                         <Setter Property="FontSize" Value="12" />
-                                        <Setter Property="Padding" Value="3,2" />
+                                        <Setter Property="Padding" Value="2,2" />
                                         <Setter Property="IsExpanded" Value="True" />
                                     </Style>
                                 </TreeView.ItemContainerStyle>
                                 <TreeView.ItemTemplate>
                                     <HierarchicalDataTemplate ItemsSource="{Binding Children}">
-                                        <StackPanel Orientation="Horizontal" Margin="0,1">
-                                            <TextBlock Text="{Binding Icon}" FontSize="11.5" Margin="0,0,6,0" />
-                                            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,2">
+                                            <Border Background="{DynamicResource InputBgBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="3"
+                                                    MinWidth="26"
+                                                    Padding="3,1"
+                                                    Margin="0,0,7,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding BadgeText}"
+                                                           FontFamily="Consolas"
+                                                           FontSize="9"
+                                                           FontWeight="Bold"
+                                                           Foreground="{Binding BadgeColor}"
+                                                           HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
                                         </StackPanel>
                                     </HierarchicalDataTemplate>
                                 </TreeView.ItemTemplate>
@@ -479,38 +493,9 @@
                                 </DockPanel>
                             </Border>
 
-                            <!-- Code Editor Surface with Line-Number Gutter -->
+                            <!-- Monaco Editor (VS Code Engine with Syntax Highlighting, Minimap & Autocomplete) -->
                             <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="46" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="6,10">
-                                            <TextBlock Text="{Binding EditorLineNumbers}"
-                                                       FontFamily="Consolas"
-                                                       FontSize="12.5"
-                                                       LineHeight="19"
-                                                       TextAlignment="Right"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                        </Border>
-
-                                        <TextBox Grid.Column="1"
-                                                 Text="{Binding EditorContent, UpdateSourceTrigger=PropertyChanged}"
-                                                 FontFamily="Consolas"
-                                                 FontSize="12.5"
-                                                 AcceptsReturn="True"
-                                                 AcceptsTab="True"
-                                                 Background="Transparent"
-                                                 Foreground="{DynamicResource TextPrimaryBrush}"
-                                                 CaretBrush="{DynamicResource AccentBrush}"
-                                                 BorderThickness="0"
-                                                 Padding="12,10"
-                                                 TextWrapping="NoWrap" />
-                                    </Grid>
-                                </ScrollViewer>
+                                <wv2:WebView2 x:Name="CodeWebView" />
                             </Border>
                         </DockPanel>
                     </Grid>
@@ -1297,9 +1282,25 @@
                         <TextBlock Text="{Binding StatusBanner}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ActivePortCount, StringFormat='Ports: {0}'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0" />
-                        <TextBlock Text="{Binding CurrentTheme}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,14,0" />
-                        <TextBlock Text="ElevantTech • BlackBoard v0.1.0" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <Button Content="■ Stop Share"
+                                Command="{Binding StopCustomerShareCommand}"
+                                FontSize="10.5"
+                                Padding="7,1"
+                                Margin="0,0,10,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource DangerButtonStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsTunnelRunning}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <TextBlock Text="{Binding ActivePortCount, StringFormat='Ports: {0}'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <TextBlock Text="{Binding CurrentTheme}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                        <TextBlock Text="ElevantTech • BlackBoard v0.1.0" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                     </StackPanel>
                 </DockPanel>
             </Border>

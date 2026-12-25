@@ -67,6 +67,11 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isEditorDirty;
     [ObservableProperty] private string _newCodeFileName = string.Empty;
     private bool _isLoadingEditorFile;
+    private LocalSite? _pendingSilentShareSite;
+
+    public event Action<string, string, string>? EditorFileLoaded;
+    public event Action<string>? EditorThemeChanged;
+    public event Action? RequestMonacoSave;
 
     public ObservableCollection<PortInfo> Ports { get; } = [];
     public ObservableCollection<FileTreeNode> SiteFileTree { get; } = [];
@@ -133,7 +138,9 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 TunnelPublicUrl = url;
                 TunnelStatusText = $"Live! Anyone with this link can view {SelectedShareSite?.Domain} in real time:";
-                StatusBanner = $"Customer Live Share ready: {url}";
+                try { Clipboard.SetText(url); } catch { }
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                StatusBanner = $"Live Share active & opened in browser (copied): {url}";
             });
 
         _tunnelService.LogReceived += line =>
@@ -217,9 +224,16 @@ public sealed partial class MainViewModel : ObservableObject
     private void SaveOpenFile()
     {
         if (string.IsNullOrWhiteSpace(OpenFilePath)) return;
+        RequestMonacoSave?.Invoke();
+    }
+
+    public void CommitEditorSave(string latestContent)
+    {
+        if (string.IsNullOrWhiteSpace(OpenFilePath)) return;
         try
         {
-            File.WriteAllText(OpenFilePath, EditorContent);
+            EditorContent = latestContent;
+            File.WriteAllText(OpenFilePath, latestContent);
             IsEditorDirty = false;
             StatusBanner = $"Saved {OpenFileName} ({OpenFilePath}).";
         }
@@ -227,6 +241,12 @@ public sealed partial class MainViewModel : ObservableObject
         {
             StatusBanner = $"Failed to save {OpenFileName}: {ex.Message}";
         }
+    }
+
+    public void MarkEditorDirty()
+    {
+        if (!string.IsNullOrEmpty(OpenFilePath))
+            IsEditorDirty = true;
     }
 
     [RelayCommand]
@@ -308,6 +328,7 @@ public sealed partial class MainViewModel : ObservableObject
             EditorContent = File.ReadAllText(fullPath);
             IsEditorDirty = false;
             _isLoadingEditorFile = false;
+            EditorFileLoaded?.Invoke(EditorContent, DetectMonacoLanguage(info.Name), CurrentTheme);
             StatusBanner = $"Editing {info.Name}";
         }
         catch (Exception ex)
@@ -369,6 +390,15 @@ public sealed partial class MainViewModel : ObservableObject
         _processManager.AutoStartRequiredServers(_allCatalogPackages, Sites);
         RebuildCatalogTabs();
         RefreshCloudflaredStatus();
+
+        if (package.Id.Equals("cloudflared", StringComparison.OrdinalIgnoreCase) && _pendingSilentShareSite is not null)
+        {
+            var siteToShare = _pendingSilentShareSite;
+            _pendingSilentShareSite = null;
+            OpenSiteLiveShare(siteToShare);
+            return;
+        }
+
         ActiveCatalogTab = "Installed";
         StatusBanner = $"Installed {package.Name} v{package.Version} → {installedPath}";
     }
@@ -480,10 +510,27 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenSiteLiveShare(LocalSite? site)
     {
-        if (site is not null)
-            SelectedShareSite = site;
+        var target = site ?? SelectedShareSite ?? Sites.FirstOrDefault();
+        if (target is null)
+        {
+            StatusBanner = "Create a local site first before sharing.";
+            return;
+        }
+
+        SelectedShareSite = target;
         RefreshCloudflaredStatus();
-        ActiveSection = "Deploy";
+
+        if (!IsCloudflaredInstalled)
+        {
+            _pendingSilentShareSite = target;
+            StatusBanner = "Installing Cloudflare Tunnel for silent live share...";
+            InstallCloudflared();
+            return;
+        }
+
+        // Run silently in background without changing the current view;
+        // once Cloudflare returns the HTTPS URL, it auto-copies & opens in browser!
+        StartCustomerShare();
     }
 
     [RelayCommand]
@@ -573,8 +620,26 @@ public sealed partial class MainViewModel : ObservableObject
         CurrentTheme = ThemeManager.CurrentTheme;
         _settings.ThemeMode = CurrentTheme;
         _settingsService.Save(_settings);
+        EditorThemeChanged?.Invoke(CurrentTheme);
         StatusBanner = $"Switched to {CurrentTheme} theme.";
     }
+
+    public static string DetectMonacoLanguage(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
+    {
+        ".php" => "php",
+        ".html" or ".htm" => "html",
+        ".css" => "css",
+        ".scss" => "scss",
+        ".js" or ".mjs" or ".jsx" => "javascript",
+        ".ts" or ".tsx" => "typescript",
+        ".json" => "json",
+        ".sql" => "sql",
+        ".md" => "markdown",
+        ".xml" or ".xaml" or ".csproj" => "xml",
+        ".cs" => "csharp",
+        ".py" => "python",
+        _ => "plaintext"
+    };
 
     [RelayCommand]
     private void SetAccent(string hex)

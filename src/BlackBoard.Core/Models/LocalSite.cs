@@ -23,4 +23,6 @@ public sealed class LocalSite
 
     [JsonIgnore]
     public string InitialLetter => string.IsNullOrWhiteSpace(Domain) ? "B" : Domain[..1].ToUpperInvariant();
+
+    public override string ToString() => Domain;
 }

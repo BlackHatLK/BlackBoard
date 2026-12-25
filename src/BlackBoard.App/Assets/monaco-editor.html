@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlackBoard Code Editor</title>
+  <style>
+    html, body, #editor { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: #14171d; }
+    #fallback {
+      display: none; width: 100%; height: 100%; box-sizing: border-box;
+      border: 0; outline: none; resize: none; padding: 14px;
+      font-family: Consolas, "Cascadia Code", monospace; font-size: 13px; line-height: 1.55;
+      background: #14171d; color: #f1f5f9; tab-size: 4;
+    }
+    body.light, body.light #editor, body.light #fallback { background: #ffffff; color: #0f172a; }
+  </style>
+</head>
+<body>
+  <div id="editor"></div>
+  <textarea id="fallback" spellcheck="false"></textarea>
+
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs/loader.js"></script>
+  <script>
+    let monacoEditor = null;
+    let isSettingValue = false;
+    let pendingState = { content: "", language: "plaintext", theme: "vs-dark" };
+
+    function postToHost(payload) {
+      if (window.chrome && window.chrome.webview) {
+        window.chrome.webview.postMessage(payload);
+      }
+    }
+
+    function applyTheme(mode) {
+      const isLight = (mode || "").toLowerCase() === "light";
+      document.body.classList.toggle("light", isLight);
+      const themeName = isLight ? "vs" : "vs-dark";
+      pendingState.theme = themeName;
+      if (window.monaco && monacoEditor) {
+        monaco.editor.setTheme(themeName);
+      }
+    }
+
+    function setFileContent(content, language, themeMode) {
+      pendingState.content = content || "";
+      pendingState.language = language || "plaintext";
+      applyTheme(themeMode);
+
+      if (monacoEditor && window.monaco) {
+        isSettingValue = true;
+        const model = monacoEditor.getModel();
+        if (model) {
+          monaco.editor.setModelLanguage(model, pendingState.language);
+          monacoEditor.setValue(pendingState.content);
+        }
+        isSettingValue = false;
+      } else {
+        const fb = document.getElementById("fallback");
+        fb.value = pendingState.content;
+      }
+    }
+
+    function requestSaveFromHost() {
+      const val = monacoEditor ? monacoEditor.getValue() : document.getElementById("fallback").value;
+      postToHost({ type: "save", content: val });
+    }
+
+    function enableFallback() {
+      document.getElementById("editor").style.display = "none";
+      const fb = document.getElementById("fallback");
+      fb.style.display = "block";
+      fb.value = pendingState.content;
+      fb.addEventListener("input", () => postToHost({ type: "dirty" }));
+      fb.addEventListener("keydown", (e) => {
+        if (e.ctrlKey && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          requestSaveFromHost();
+        }
+      });
+      postToHost({ type: "ready" });
+    }
+
+    if (typeof require !== "undefined") {
+      require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs" } });
+      require(["vs/editor/editor.main"], function () {
+        monacoEditor = monaco.editor.create(document.getElementById("editor"), {
+          value: pendingState.content,
+          language: pendingState.language,
+          theme: pendingState.theme,
+          automaticLayout: true,
+          fontFamily: "'Cascadia Code', Consolas, 'Courier New', monospace",
+          fontSize: 13,
+          lineHeight: 20,
+          minimap: { enabled: true },
+          smoothScrolling: true,
+          bracketPairColorization: { enabled: true },
+          padding: { top: 10, bottom: 10 },
+          scrollBeyondLastLine: false
+        });
+
+        monacoEditor.onDidChangeModelContent(() => {
+          if (!isSettingValue) postToHost({ type: "dirty" });
+        });
+
+        monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+          requestSaveFromHost();
+        });
+
+        postToHost({ type: "ready" });
+      }, function () {
+        enableFallback();
+      });
+    } else {
+      enableFallback();
+    }
+  </script>
+</body>
+</html>
