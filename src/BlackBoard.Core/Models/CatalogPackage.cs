@@ -1,0 +1,57 @@
+using System.Text.Json.Serialization;
+
+namespace BlackBoard.Core.Models;
+
+public sealed class CatalogManifest
+{
+    [JsonPropertyName("schemaVersion")]
+    public int SchemaVersion { get; set; } = 1;
+
+    [JsonPropertyName("updatedAt")]
+    public string UpdatedAt { get; set; } = string.Empty;
+
+    [JsonPropertyName("publisher")]
+    public string Publisher { get; set; } = "ElevantTech";
+
+    [JsonPropertyName("packages")]
+    public List<CatalogPackage> Packages { get; set; } = [];
+}
+
+public sealed class CatalogPackage
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = string.Empty;
+
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("version")]
+    public string Version { get; set; } = string.Empty;
+
+    [JsonPropertyName("category")]
+    public string Category { get; set; } = "Server";
+
+    [JsonPropertyName("description")]
+    public string Description { get; set; } = string.Empty;
+
+    [JsonPropertyName("defaultPort")]
+    public int DefaultPort { get; set; }
+
+    [JsonPropertyName("downloadUrl")]
+    public string DownloadUrl { get; set; } = string.Empty;
+
+    [JsonPropertyName("archiveType")]
+    public string ArchiveType { get; set; } = "zip";
+
+    [JsonPropertyName("executableRelativePath")]
+    public string ExecutableRelativePath { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public bool IsInstalled { get; set; }
+
+    [JsonIgnore]
+    public string InstalledDirectory { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public string StatusLabel => IsInstalled ? "Installed" : "Available";
+}

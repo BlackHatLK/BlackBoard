@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/BlackBoard.Core/BlackBoard.Core.csproj" />
+  <Project Path="src/BlackBoard.App/BlackBoard.App.csproj" />
+</Solution>

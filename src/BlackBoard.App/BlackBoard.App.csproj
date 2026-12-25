@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>BlackBoard.App</RootNamespace>
+    <AssemblyName>BlackBoard</AssemblyName>
+    <Company>ElevantTech</Company>
+    <Authors>ElevantTech</Authors>
+    <Product>BlackBoard</Product>
+    <Description>BlackBoard Local Developer Server &amp; Site Control Center by ElevantTech</Description>
+    <Copyright>Copyright © ElevantTech</Copyright>
+    <Version>0.1.0</Version>
+    <ApplicationIcon>Assets\BlackBoard.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3124.44" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BlackBoard.Core\BlackBoard.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\BlackBoard.ico" />
+    <Resource Include="Assets\BlackBoard.png" />
+    <None Include="..\..\docs\catalog.json" Link="catalog.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

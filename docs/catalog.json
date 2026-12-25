@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-25T00:00:00Z",
+  "publisher": "ElevantTech",
+  "packages": [
+    {
+      "id": "nginx",
+      "name": "Nginx",
+      "version": "1.26.2",
+      "category": "Web Server",
+      "description": "High-performance HTTP server and reverse proxy for local sites & SSL.",
+      "defaultPort": 80,
+      "downloadUrl": "https://nginx.org/download/nginx-1.26.2.zip",
+      "archiveType": "zip",
+      "executableRelativePath": "nginx-1.26.2/nginx.exe"
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js LTS",
+      "version": "22.12.0",
+      "category": "Runtime",
+      "description": "JavaScript runtime built on V8 for modern web apps and APIs.",
+      "defaultPort": 3000,
+      "downloadUrl": "https://nodejs.org/dist/v22.12.0/node-v22.12.0-win-x64.zip",
+      "archiveType": "zip",
+      "executableRelativePath": "node-v22.12.0-win-x64/node.exe"
+    },
+    {
+      "id": "php",
+      "name": "PHP 8.3 (NTS)",
+      "version": "8.3.14",
+      "category": "Runtime",
+      "description": "PHP FastCGI runtime for Nginx local websites.",
+      "defaultPort": 9000,
+      "downloadUrl": "https://windows.php.net/downloads/releases/archives/php-8.3.14-nts-Win32-vs16-x64.zip",
+      "archiveType": "zip",
+      "executableRelativePath": "php-cgi.exe"
+    },
+    {
+      "id": "mariadb",
+      "name": "MariaDB",
+      "version": "11.4.4",
+      "category": "Database",
+      "description": "Drop-in MySQL-compatible relational database server.",
+      "defaultPort": 3306,
+      "downloadUrl": "https://archive.mariadb.org/mariadb-11.4.4/winx64-packages/mariadb-11.4.4-winx64.zip",
+      "archiveType": "zip",
+      "executableRelativePath": "mariadb-11.4.4-winx64/bin/mariadbd.exe"
+    },
+    {
+      "id": "mailpit",
+      "name": "Mailpit",
+      "version": "1.21.8",
+      "category": "Dev Tool",
+      "description": "Local SMTP email testing server with a fast web UI.",
+      "defaultPort": 8025,
+      "downloadUrl": "https://github.com/axllent/mailpit/releases/download/v1.21.8/mailpit-windows-amd64.zip",
+      "archiveType": "zip",
+      "executableRelativePath": "mailpit.exe"
+    },
+    {
+      "id": "cloudflared",
+      "name": "Cloudflare Tunnel",
+      "version": "2024.12.2",
+      "category": "Live Share",
+      "description": "Zero-hosting public HTTPS tunnel for Customer Live Preview.",
+      "defaultPort": 0,
+      "downloadUrl": "https://github.com/cloudflare/cloudflared/releases/download/2024.12.2/cloudflared-windows-amd64.exe",
+      "archiveType": "exe",
+      "executableRelativePath": "cloudflared.exe"
+    },
+    {
+      "id": "mkcert",
+      "name": "mkcert (Local SSL)",
+      "version": "1.4.4",
+      "category": "Security",
+      "description": "Zero-config trusted local HTTPS certificates for Chrome, Edge & Firefox.",
+      "defaultPort": 0,
+      "downloadUrl": "https://github.com/FiloSottile/mkcert/releases/download/v1.4.4/mkcert-v1.4.4-windows-amd64.exe",
+      "archiveType": "exe",
+      "executableRelativePath": "mkcert.exe"
+    }
+  ]
+}

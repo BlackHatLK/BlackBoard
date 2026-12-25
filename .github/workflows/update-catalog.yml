@@ -1,0 +1,69 @@
+name: Update BlackBoard Package Catalog
+
+on:
+  schedule:
+    # Runs every Monday at 03:00 UTC to keep server download links fresh
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-catalog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch latest GitHub releases and update docs/catalog.json
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, datetime
+
+          def latest_github_release(repo, asset_suffix):
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}/releases/latest",
+                  headers={"User-Agent": "ElevantTech-BlackBoard-Updater"}
+              )
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  data = json.loads(resp.read().decode())
+              tag = data["tag_name"].lstrip("v")
+              for asset in data.get("assets", []):
+                  if asset["name"].endswith(asset_suffix):
+                      return tag, asset["browser_download_url"]
+              return None, None
+
+          with open("docs/catalog.json", "r", encoding="utf-8") as f:
+              catalog = json.load(f)
+
+          updates = {
+              "mailpit": ("axllent/mailpit", "windows-amd64.zip"),
+              "cloudflared": ("cloudflare/cloudflared", "windows-amd64.exe"),
+              "mkcert": ("FiloSottile/mkcert", "windows-amd64.exe"),
+          }
+
+          for pkg in catalog["packages"]:
+              if pkg["id"] in updates:
+                  repo, suffix = updates[pkg["id"]]
+                  try:
+                      ver, url = latest_github_release(repo, suffix)
+                      if ver and url:
+                          pkg["version"] = ver
+                          pkg["downloadUrl"] = url
+                  except Exception as e:
+                      print(f"Skipping {pkg['id']}: {e}")
+
+          catalog["updatedAt"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+          with open("docs/catalog.json", "w", encoding="utf-8") as f:
+              json.dump(catalog, f, indent=2)
+              f.write("\n")
+          PY
+
+      - name: Commit updated catalog
+        run: |
+          git config user.name "ElevantTech Bot"
+          git config user.email "bot@elevanttech.local"
+          git add docs/catalog.json
+          git diff --cached --quiet || git commit -m "chore(catalog): auto-update server package links"
+          git push

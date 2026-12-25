@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BlackBoard.Core</RootNamespace>
+    <AssemblyName>BlackBoard.Core</AssemblyName>
+    <Company>ElevantTech</Company>
+    <Authors>ElevantTech</Authors>
+    <Product>BlackBoard</Product>
+    <Copyright>Copyright © ElevantTech</Copyright>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+</Project>
