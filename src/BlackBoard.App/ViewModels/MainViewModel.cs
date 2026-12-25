@@ -295,8 +295,21 @@ public sealed partial class MainViewModel : ObservableObject
         Sites.Insert(0, site);
         _settings.Sites.Insert(0, site);
         _settingsService.Save(_settings);
+
+        string scaffoldNote = string.Empty;
+        try
+        {
+            var (created, filePath) = SiteScaffoldService.EnsureStarterPage(site);
+            if (created)
+                scaffoldNote = $" • Created {Path.GetFileName(filePath)}";
+        }
+        catch (Exception ex)
+        {
+            scaffoldNote = $" • Could not create index.php ({ex.Message})";
+        }
+
         ActiveSection = "Sites";
-        StatusBanner = $"Created {site.Domain} ({site.WebServer} • {site.Runtime} • {site.Database}) → {site.DocumentRoot}";
+        StatusBanner = $"Created {site.Domain} ({site.WebServer} • {site.Runtime}){scaffoldNote}";
     }
 
     [RelayCommand]
