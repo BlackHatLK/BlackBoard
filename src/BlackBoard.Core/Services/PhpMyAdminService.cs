@@ -7,6 +7,7 @@ namespace BlackBoard.Core.Services;
 public sealed class PhpMyAdminService : IDisposable
 {
     private Process? _serverProcess;
+    private string? _pidFilePath;
     public int Port { get; private set; } = 8088;
     public bool IsRunning => _serverProcess is not null && !_serverProcess.HasExited;
     public int? RunningPid => IsRunning ? _serverProcess?.Id : null;
@@ -72,22 +73,28 @@ public sealed class PhpMyAdminService : IDisposable
         if (phpExe is null)
             return (false, "PHP is required to run phpMyAdmin.", "php-84");
 
-        Port = pmaPort > 0 ? pmaPort : 8088;
-
         try
         {
             EnsurePhpIniConfigured(phpExe);
             EnsureConfigIncPhp(pmaRoot, mariaDbPort);
-            string pmaIniPath = WriteDedicatedPmaIni(phpExe, pmaRoot);
-
-            // If port is already occupied by a stale old PHP server we don't own, pick a fresh free port or restart cleanly
-            if (!IsRunning && await CanConnectTcpAsync(Port))
-            {
-                Port = FindFreePort(Port + 1);
-            }
 
             if (!IsRunning)
             {
+                int desiredPort = pmaPort > 0 ? pmaPort : 8088;
+                string pmaIniPath = WriteDedicatedPmaIni(phpExe, pmaRoot);
+
+                // Terminate any orphaned php.exe left behind by a previous crash or VS Stop Debugging (Shift+F5)
+                CleanupStalePhpMyAdminProcesses(pmaRoot, packagesDirectory, desiredPort);
+
+                // Wait briefly for Windows to release the socket if we just killed a stale php.exe
+                for (int i = 0; i < 10 && await CanConnectTcpAsync(desiredPort); i++)
+                    await Task.Delay(150);
+
+                // If another non-BlackBoard app still holds desiredPort, pick a free port and remember it
+                Port = await CanConnectTcpAsync(desiredPort)
+                    ? FindFreePort(desiredPort + 1)
+                    : desiredPort;
+
                 var psi = new ProcessStartInfo
                 {
                     FileName = phpExe,
@@ -106,6 +113,13 @@ public sealed class PhpMyAdminService : IDisposable
                 proc.BeginOutputReadLine();
                 proc.BeginErrorReadLine();
                 _serverProcess = proc;
+
+                try
+                {
+                    _pidFilePath = Path.Combine(pmaRoot, "tmp", "pma.pid");
+                    File.WriteAllText(_pidFilePath, proc.Id.ToString());
+                }
+                catch { }
 
                 for (int i = 0; i < 25; i++)
                 {
@@ -143,9 +157,84 @@ public sealed class PhpMyAdminService : IDisposable
             }
             catch { }
         }
+        if (!string.IsNullOrEmpty(_pidFilePath))
+        {
+            try
+            {
+                if (File.Exists(_pidFilePath)) File.Delete(_pidFilePath);
+            }
+            catch { }
+            _pidFilePath = null;
+        }
     }
 
     public void Dispose() => Stop();
+
+    private static void CleanupStalePhpMyAdminProcesses(string pmaRoot, string packagesDirectory, int desiredPort)
+    {
+        var pidsToKill = new HashSet<int>();
+
+        // 1. Check previous PID file saved by BlackBoard
+        string pidFile = Path.Combine(pmaRoot, "tmp", "pma.pid");
+        if (File.Exists(pidFile))
+        {
+            try
+            {
+                if (int.TryParse(File.ReadAllText(pidFile).Trim(), out int savedPid) && savedPid > 4)
+                    pidsToKill.Add(savedPid);
+            }
+            catch { }
+        }
+
+        // 2. Check any orphaned BlackBoard php.exe processes still listening on the phpMyAdmin port range
+        try
+        {
+            var scanner = new PortScanner();
+            string normalizedPkgDir = string.IsNullOrWhiteSpace(packagesDirectory)
+                ? string.Empty
+                : Path.GetFullPath(packagesDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            foreach (var entry in scanner.GetListeningPorts())
+            {
+                if (entry.Port < desiredPort || entry.Port >= desiredPort + 10) continue;
+                if (!entry.ProcessName.Equals("php", StringComparison.OrdinalIgnoreCase)) continue;
+
+                try
+                {
+                    using var candidate = Process.GetProcessById(entry.Pid);
+                    string? exePath = candidate.MainModule?.FileName;
+                    bool isBlackBoardPhp = !string.IsNullOrEmpty(exePath) &&
+                                           !string.IsNullOrEmpty(normalizedPkgDir) &&
+                                           exePath.StartsWith(normalizedPkgDir, StringComparison.OrdinalIgnoreCase);
+
+                    if (isBlackBoardPhp || entry.Port == desiredPort)
+                        pidsToKill.Add(entry.Pid);
+                }
+                catch { }
+            }
+        }
+        catch { }
+
+        foreach (int pid in pidsToKill)
+        {
+            try
+            {
+                using var stale = Process.GetProcessById(pid);
+                if (stale.ProcessName.Equals("php", StringComparison.OrdinalIgnoreCase) && !stale.HasExited)
+                {
+                    stale.Kill(entireProcessTree: true);
+                    stale.WaitForExit(1500);
+                }
+            }
+            catch { }
+        }
+
+        try
+        {
+            if (File.Exists(pidFile)) File.Delete(pidFile);
+        }
+        catch { }
+    }
 
     private static string WriteDedicatedPmaIni(string phpExePath, string pmaRoot)
     {
@@ -262,6 +351,8 @@ public sealed class PhpMyAdminService : IDisposable
             $cfg['Servers'][$i]['AllowNoPassword'] = true;
             $cfg['Servers'][$i]['compress'] = false;
             $cfg['CheckConfigurationPermissions'] = false;
+            $cfg['Error_Handler']['display'] = false;
+            $cfg['SendErrorReports'] = 'never';
             """;
 
         File.WriteAllText(configPath, config);

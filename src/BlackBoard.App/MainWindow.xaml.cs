@@ -252,7 +252,14 @@ public partial class MainWindow : Window
             url = $"http://{url}";
         }
 
-        try { PreviewWebView.CoreWebView2?.Navigate(url); } catch { }
+        try
+        {
+            if (string.Equals(PreviewWebView.Source?.AbsoluteUri, url, StringComparison.OrdinalIgnoreCase))
+                PreviewWebView.Reload();
+            else
+                PreviewWebView.CoreWebView2?.Navigate(url);
+        }
+        catch { }
     }
 
     private async void BrowserUrlBox_KeyDown(object sender, KeyEventArgs e)
