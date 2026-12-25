@@ -142,17 +142,27 @@
           theme: pendingState.theme,
           automaticLayout: true,
           fontFamily: "'Cascadia Code', Consolas, 'Courier New', monospace",
+          fontLigatures: true,
           fontSize: 13,
           lineHeight: 20,
+          renderLineHighlight: "all",
+          cursorBlinking: "smooth",
+          cursorSmoothCaretAnimation: "on",
+          guides: { indentation: true, bracketPairs: true },
+          folding: true,
           minimap: { enabled: true },
           smoothScrolling: true,
           bracketPairColorization: { enabled: true },
-          padding: { top: 10, bottom: 10 },
+          padding: { top: 8, bottom: 10 },
           scrollBeyondLastLine: false
         });
 
         monacoEditor.onDidChangeModelContent(() => {
           if (!isSettingValue) postToHost({ type: "dirty" });
+        });
+
+        monacoEditor.onDidChangeCursorPosition((e) => {
+          postToHost({ type: "cursor", line: e.position.lineNumber, column: e.position.column });
         });
 
         monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {

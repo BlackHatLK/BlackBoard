@@ -47,6 +47,8 @@ public sealed partial class MainViewModel : ObservableObject
     // Customer Live Share (Cloudflare Tunnel)
     [ObservableProperty] private LocalSite? _selectedShareSite;
     [ObservableProperty] private bool _isTunnelRunning;
+    [ObservableProperty] private bool _isTunnelStarting;
+    [ObservableProperty] private bool _hasTunnelUrl;
     [ObservableProperty] private bool _isCloudflaredInstalled;
     [ObservableProperty] private string _tunnelPublicUrl = string.Empty;
     [ObservableProperty] private string _tunnelStatusText = "Not sharing — select a local site and click Start Live Share.";
@@ -62,6 +64,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private LocalSite? _selectedCodeSite;
     [ObservableProperty] private string _openFilePath = string.Empty;
     [ObservableProperty] private string _openFileName = "No file selected";
+    [ObservableProperty] private string _openFileBreadcrumb = string.Empty;
+    [ObservableProperty] private string _openFileLanguage = "PLAIN TEXT";
+    [ObservableProperty] private string _editorCursorInfo = "Ln 1, Col 1";
     [ObservableProperty] private string _editorContent = string.Empty;
     [ObservableProperty] private string _editorLineNumbers = "1";
     [ObservableProperty] private bool _isEditorDirty;
@@ -145,14 +150,24 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedShareSite = Sites.FirstOrDefault();
         SelectedCodeSite = Sites.FirstOrDefault();
 
+        _tunnelService.StageChanged += stage =>
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                IsTunnelStarting = true;
+                TunnelStatusText = stage;
+                StatusBanner = stage;
+            });
+
         _tunnelService.PublicUrlReady += url =>
             Application.Current?.Dispatcher.Invoke(() =>
             {
+                IsTunnelStarting = false;
+                HasTunnelUrl = true;
                 TunnelPublicUrl = url;
                 TunnelStatusText = $"Live! Anyone with this link can view {SelectedShareSite?.Domain} in real time:";
                 try { Clipboard.SetText(url); } catch { }
                 try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
-                StatusBanner = $"Live Share active & opened in browser (copied): {url}";
+                StatusBanner = $"Live Share ready & opened (copied): {url}";
             });
 
         _tunnelService.LogReceived += line =>
@@ -169,6 +184,8 @@ public sealed partial class MainViewModel : ObservableObject
             Application.Current?.Dispatcher.Invoke(() =>
             {
                 IsTunnelRunning = false;
+                IsTunnelStarting = false;
+                HasTunnelUrl = false;
                 TunnelPublicUrl = string.Empty;
                 TunnelStatusText = "Live sharing stopped.";
             });
@@ -253,6 +270,60 @@ public sealed partial class MainViewModel : ObservableObject
         {
             StatusBanner = $"Failed to save {OpenFileName}: {ex.Message}";
         }
+    }
+
+    public void MoveExplorerItem(FileTreeNode sourceNode, string? targetDirectory)
+    {
+        if (SelectedCodeSite is null) return;
+        string destDir = string.IsNullOrWhiteSpace(targetDirectory)
+            ? SelectedCodeSite.DocumentRoot
+            : targetDirectory;
+
+        if (!Directory.Exists(destDir)) return;
+
+        string sourcePath = Path.GetFullPath(sourceNode.FullPath);
+        string destPath = Path.GetFullPath(Path.Combine(destDir, sourceNode.Name));
+
+        if (sourcePath.Equals(destPath, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (sourceNode.IsDirectory &&
+            destPath.StartsWith(sourcePath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            StatusBanner = "Cannot move a folder into itself.";
+            return;
+        }
+
+        if (File.Exists(destPath) || Directory.Exists(destPath))
+        {
+            StatusBanner = $"An item named '{sourceNode.Name}' already exists in the destination folder.";
+            return;
+        }
+
+        try
+        {
+            if (sourceNode.IsDirectory)
+                Directory.Move(sourcePath, destPath);
+            else
+            {
+                File.Move(sourcePath, destPath);
+                if (OpenFilePath.Equals(sourcePath, StringComparison.OrdinalIgnoreCase))
+                    LoadFileIntoEditor(destPath);
+            }
+
+            LoadCodeSiteTree();
+            string relDest = Path.GetRelativePath(SelectedCodeSite.DocumentRoot, destDir);
+            StatusBanner = $"Moved '{sourceNode.Name}' → {(relDest == "." ? SelectedCodeSite.Domain : relDest)}";
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Move failed: {ex.Message}";
+        }
+    }
+
+    public void UpdateCursorPosition(int line, int column)
+    {
+        EditorCursorInfo = $"Ln {line}, Col {column}";
     }
 
     public void MarkEditorDirty()
@@ -515,10 +586,15 @@ public sealed partial class MainViewModel : ObservableObject
             _isLoadingEditorFile = true;
             OpenFilePath = fullPath;
             OpenFileName = info.Name;
+            string lang = DetectMonacoLanguage(info.Name);
+            OpenFileLanguage = lang.ToUpperInvariant();
+            OpenFileBreadcrumb = SelectedCodeSite is not null
+                ? $"{SelectedCodeSite.Domain}  ›  {Path.GetRelativePath(SelectedCodeSite.DocumentRoot, fullPath).Replace("\\", "  ›  ")}"
+                : info.Name;
             EditorContent = File.ReadAllText(fullPath);
             IsEditorDirty = false;
             _isLoadingEditorFile = false;
-            EditorFileLoaded?.Invoke(EditorContent, DetectMonacoLanguage(info.Name), CurrentTheme);
+            EditorFileLoaded?.Invoke(EditorContent, lang, CurrentTheme);
             StatusBanner = $"Editing {info.Name}";
         }
         catch (Exception ex)
@@ -743,6 +819,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         var (ok, msg) = _tunnelService.StartTunnel(site, PackagesDirectory);
         IsTunnelRunning = ok;
+        IsTunnelStarting = ok;
+        HasTunnelUrl = false;
         TunnelStatusText = ok ? $"Starting tunnel for {site.Domain} — waiting for Cloudflare HTTPS URL..." : msg;
         StatusBanner = msg;
     }

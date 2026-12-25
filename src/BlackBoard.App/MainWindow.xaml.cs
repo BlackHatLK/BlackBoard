@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private bool _webViewInitialized;
     private bool _codeWebViewInitialized;
     private bool _monacoReady;
+    private Point _dragStartPoint;
+    private FileTreeNode? _draggedNode;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -196,6 +198,61 @@ public partial class MainWindow : Window
             _viewModel.SelectExplorerNode(node);
     }
 
+    private void FileTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(null);
+        _draggedNode = FindTreeNodeFromVisual(e.OriginalSource as DependencyObject);
+    }
+
+    private void FileTree_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _draggedNode is null)
+            return;
+
+        Vector diff = _dragStartPoint - e.GetPosition(null);
+        if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
+            Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
+        {
+            var nodeToDrag = _draggedNode;
+            _draggedNode = null;
+            DragDrop.DoDragDrop(CodeFileTreeView, new DataObject(typeof(FileTreeNode), nodeToDrag), DragDropEffects.Move);
+        }
+    }
+
+    private void FileTree_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(FileTreeNode)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void FileTree_Drop(object sender, DragEventArgs e)
+    {
+        if (!e.Data.GetDataPresent(typeof(FileTreeNode))) return;
+        if (e.Data.GetData(typeof(FileTreeNode)) is not FileTreeNode sourceNode) return;
+
+        var targetNode = FindTreeNodeFromVisual(e.OriginalSource as DependencyObject);
+        string? targetDir = targetNode switch
+        {
+            null => null, // Dropped on empty space → move to site root
+            { IsDirectory: true } => targetNode.FullPath,
+            _ => Path.GetDirectoryName(targetNode.FullPath)
+        };
+
+        _viewModel.MoveExplorerItem(sourceNode, targetDir);
+        e.Handled = true;
+    }
+
+    private static FileTreeNode? FindTreeNodeFromVisual(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is TreeViewItem item && item.DataContext is FileTreeNode node)
+                return node;
+            source = VisualTreeHelper.GetParent(source);
+        }
+        return null;
+    }
+
     private void FileTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         DependencyObject? source = e.OriginalSource as DependencyObject;
@@ -278,6 +335,12 @@ public partial class MainWindow : Window
             else if (type == "dirty")
             {
                 _viewModel.MarkEditorDirty();
+            }
+            else if (type == "cursor")
+            {
+                int line = doc.RootElement.GetProperty("line").GetInt32();
+                int col = doc.RootElement.GetProperty("column").GetInt32();
+                _viewModel.UpdateCursorPosition(line, col);
             }
             else if (type == "save")
             {

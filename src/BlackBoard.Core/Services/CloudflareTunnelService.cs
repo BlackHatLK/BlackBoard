@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using System.Text.RegularExpressions;
 using BlackBoard.Core.Models;
 
@@ -17,6 +18,7 @@ public sealed class CloudflareTunnelService : IDisposable
     public string ActiveSiteDomain { get; private set; } = string.Empty;
 
     public event Action<string>? PublicUrlReady;
+    public event Action<string>? StageChanged;
     public event Action<string>? LogReceived;
     public event Action? TunnelStopped;
 
@@ -145,9 +147,40 @@ public sealed class CloudflareTunnelService : IDisposable
                     continue;
 
                 ActivePublicUrl = candidate;
-                PublicUrlReady?.Invoke(ActivePublicUrl);
+                _ = WaitForDnsAndNotifyAsync(candidate);
                 break;
             }
         }
+    }
+
+    private async Task WaitForDnsAndNotifyAsync(string url)
+    {
+        StageChanged?.Invoke("Tunnel created — waiting for Cloudflare DNS propagation...");
+
+        if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            // Poll DNS for up to ~15 seconds until Cloudflare's new subdomain resolves
+            for (int attempt = 0; attempt < 25; attempt++)
+            {
+                if (!IsRunning) return;
+                try
+                {
+                    var addrs = await Dns.GetHostAddressesAsync(uri.Host);
+                    if (addrs.Length > 0)
+                    {
+                        // Brief extra settle so edge TLS cert is ready
+                        await Task.Delay(1200);
+                        break;
+                    }
+                }
+                catch
+                {
+                    await Task.Delay(600);
+                }
+            }
+        }
+
+        if (IsRunning)
+            PublicUrlReady?.Invoke(url);
     }
 }

@@ -340,13 +340,18 @@
                                 </Grid>
                             </StackPanel>
 
-                            <!-- VS Code-style File Tree with Right-Click Context Menu -->
+                            <!-- VS Code-style File Tree with Drag-and-Drop + Right-Click Context Menu -->
                             <TreeView x:Name="CodeFileTreeView"
                                       ItemsSource="{Binding SiteFileTree}"
                                       Background="Transparent"
                                       BorderThickness="0"
+                                      AllowDrop="True"
                                       ItemContainerStyle="{StaticResource VsCodeTreeViewItemStyle}"
                                       SelectedItemChanged="FileTree_SelectedItemChanged"
+                                      PreviewMouseLeftButtonDown="FileTree_PreviewMouseLeftButtonDown"
+                                      PreviewMouseMove="FileTree_PreviewMouseMove"
+                                      DragOver="FileTree_DragOver"
+                                      Drop="FileTree_Drop"
                                       PreviewMouseRightButtonDown="FileTree_PreviewMouseRightButtonDown">
                                 <TreeView.ContextMenu>
                                     <ContextMenu>
@@ -559,7 +564,7 @@
                     </Grid>
 
                     <!-- VIEW 8: VS CODE-STYLE BUILT-IN IDE CODE EDITOR -->
-                    <Grid>
+                    <Grid Margin="-16,-12,-16,-12">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -572,40 +577,55 @@
                         </Grid.Style>
 
                         <DockPanel>
-                            <!-- Editor Tab & IDE Action Bar -->
-                            <Border DockPanel.Dock="Top" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,0,8">
+                            <!-- VS Code Tab Strip -->
+                            <Border DockPanel.Dock="Top" Background="{DynamicResource TopBarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Height="34">
                                 <DockPanel>
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="↩" ToolTip="Undo (Ctrl+Z)" Style="{StaticResource SubtleButtonStyle}" Padding="7,4" Command="{Binding RunMonacoActionCommand}" CommandParameter="undo" Margin="0,0,3,0" />
-                                        <Button Content="↪" ToolTip="Redo (Ctrl+Y)" Style="{StaticResource SubtleButtonStyle}" Padding="7,4" Command="{Binding RunMonacoActionCommand}" CommandParameter="redo" Margin="0,0,5,0" />
-                                        <Button Content="Find" ToolTip="Find &amp; Replace (Ctrl+F)" Style="{StaticResource SubtleButtonStyle}" Command="{Binding RunMonacoActionCommand}" CommandParameter="find" Margin="0,0,4,0" />
-                                        <Button Content="Wrap" ToolTip="Toggle Word Wrap" Style="{StaticResource SubtleButtonStyle}" Command="{Binding RunMonacoActionCommand}" CommandParameter="wrap" Margin="0,0,4,0" />
-                                        <Button Content="Format" ToolTip="Format Document" Style="{StaticResource SubtleButtonStyle}" Command="{Binding RunMonacoActionCommand}" CommandParameter="format" Margin="0,0,6,0" />
-                                        <Button Content="💾 Save" ToolTip="Save File (Ctrl+S)" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveOpenFileCommand}" Margin="0,0,5,0" />
-                                        <Button Content="🌐 Preview" Style="{StaticResource SubtleButtonStyle}" Command="{Binding OpenSiteInBrowserCommand}" CommandParameter="{Binding SelectedCodeSite}" />
-                                    </StackPanel>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding OpenFileName}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text=" ●" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsEditorDirty}" Value="True">
-                                                            <Setter Property="Visibility" Value="Visible" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
+                                    <!-- Active File Tab with Top Accent Indicator -->
+                                    <Border DockPanel.Dock="Left" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,2,0,0" Padding="12,0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding OpenFileName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text=" ●" FontSize="11.5" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsEditorDirty}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Right IDE Actions -->
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <Button Content="↩" ToolTip="Undo (Ctrl+Z)" Style="{StaticResource SubtleButtonStyle}" Padding="6,2" Command="{Binding RunMonacoActionCommand}" CommandParameter="undo" Margin="0,0,3,0" />
+                                        <Button Content="↪" ToolTip="Redo (Ctrl+Y)" Style="{StaticResource SubtleButtonStyle}" Padding="6,2" Command="{Binding RunMonacoActionCommand}" CommandParameter="redo" Margin="0,0,5,0" />
+                                        <Button Content="Find" ToolTip="Find &amp; Replace (Ctrl+F)" Style="{StaticResource SubtleButtonStyle}" Padding="7,2" Command="{Binding RunMonacoActionCommand}" CommandParameter="find" Margin="0,0,4,0" />
+                                        <Button Content="Wrap" ToolTip="Toggle Word Wrap" Style="{StaticResource SubtleButtonStyle}" Padding="7,2" Command="{Binding RunMonacoActionCommand}" CommandParameter="wrap" Margin="0,0,4,0" />
+                                        <Button Content="Format" ToolTip="Format Document" Style="{StaticResource SubtleButtonStyle}" Padding="7,2" Command="{Binding RunMonacoActionCommand}" CommandParameter="format" Margin="0,0,6,0" />
+                                        <Button Content="Save" ToolTip="Save File (Ctrl+S)" Style="{StaticResource AccentButtonStyle}" Padding="9,3" Command="{Binding SaveOpenFileCommand}" Margin="0,0,4,0" />
+                                        <Button Content="Preview" Style="{StaticResource SubtleButtonStyle}" Padding="8,2" Command="{Binding OpenSiteInBrowserCommand}" CommandParameter="{Binding SelectedCodeSite}" />
                                     </StackPanel>
                                 </DockPanel>
                             </Border>
 
-                            <!-- Monaco Editor (VS Code Engine with Syntax Highlighting, Minimap & Autocomplete) -->
-                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
-                                <wv2:WebView2 x:Name="CodeWebView" />
+                            <!-- VS Code Breadcrumb Bar -->
+                            <Border DockPanel.Dock="Top" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,4">
+                                <DockPanel>
+                                    <TextBlock Text="{Binding OpenFileBreadcrumb}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <TextBlock Text="{Binding EditorCursorInfo}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,12,0" />
+                                        <TextBlock Text="UTF-8" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,12,0" />
+                                        <TextBlock Text="{Binding OpenFileLanguage}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
                             </Border>
+
+                            <!-- Monaco Editor (Full-Bleed VS Code Surface) -->
+                            <wv2:WebView2 x:Name="CodeWebView" />
                         </DockPanel>
                     </Grid>
 
@@ -1401,9 +1421,59 @@
                 <DockPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" Margin="0,0,7,0" />
+                        <ProgressBar Width="74"
+                                     Height="5"
+                                     IsIndeterminate="True"
+                                     Foreground="{DynamicResource AccentBrush}"
+                                     Background="{DynamicResource BorderSubtleBrush}"
+                                     BorderThickness="0"
+                                     Margin="0,0,8,0">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsTunnelStarting}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
                         <TextBlock Text="{Binding StatusBanner}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Content="Copy Share URL"
+                                Command="{Binding CopyTunnelUrlCommand}"
+                                FontSize="10.5"
+                                Padding="7,1"
+                                Margin="0,0,5,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasTunnelUrl}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="Open"
+                                Command="{Binding OpenTunnelUrlCommand}"
+                                FontSize="10.5"
+                                Padding="7,1"
+                                Margin="0,0,5,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasTunnelUrl}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                         <Button Content="■ Stop Share"
                                 Command="{Binding StopCustomerShareCommand}"
                                 FontSize="10.5"
