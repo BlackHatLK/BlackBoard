@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-25T00:00:00Z",
+  "updatedAt": "2026-12-25T16:56:36Z",
   "publisher": "ElevantTech",
   "packages": [
     {
@@ -17,66 +17,66 @@
     {
       "id": "caddy",
       "name": "Caddy",
-      "version": "2.9.1",
+      "version": "2.11.9",
       "category": "Web Server",
       "description": "Modern web server with automatic local HTTPS and simple reverse proxying.",
       "defaultPort": 80,
-      "downloadUrl": "https://github.com/caddyserver/caddy/releases/download/v2.9.1/caddy_2.9.1_windows_amd64.zip",
+      "downloadUrl": "https://github.com/caddyserver/caddy/releases/download/v2.11.9/caddy_2.11.9_windows_amd64.zip",
       "archiveType": "zip",
       "executableRelativePath": "caddy.exe"
     },
     {
       "id": "php-84",
       "name": "PHP 8.4 (NTS)",
-      "version": "8.4.2",
+      "version": "8.4.29",
       "category": "Runtime",
       "description": "Latest PHP 8.4 FastCGI runtime (Non-Thread Safe x64) from windows.php.net.",
       "defaultPort": 9000,
-      "downloadUrl": "https://windows.php.net/downloads/releases/archives/php-8.4.2-nts-Win32-vs17-x64.zip",
+      "downloadUrl": "https://windows.php.net/downloads/releases/php-8.4.29-nts-Win32-vs17-x64.zip",
       "archiveType": "zip",
       "executableRelativePath": "php-cgi.exe"
     },
     {
       "id": "php-83",
       "name": "PHP 8.3 (NTS)",
-      "version": "8.3.14",
+      "version": "8.3.38",
       "category": "Runtime",
       "description": "Stable PHP 8.3 FastCGI runtime for Laravel, WordPress & local sites.",
       "defaultPort": 9001,
-      "downloadUrl": "https://windows.php.net/downloads/releases/archives/php-8.3.14-nts-Win32-vs16-x64.zip",
+      "downloadUrl": "https://windows.php.net/downloads/releases/php-8.3.38-nts-Win32-vs16-x64.zip",
       "archiveType": "zip",
       "executableRelativePath": "php-cgi.exe"
     },
     {
       "id": "nodejs",
       "name": "Node.js LTS",
-      "version": "22.12.0",
+      "version": "26.15.1",
       "category": "Runtime",
       "description": "JavaScript runtime built on V8 for Next.js, Vite, Express & APIs.",
       "defaultPort": 3000,
-      "downloadUrl": "https://nodejs.org/dist/v22.12.0/node-v22.12.0-win-x64.zip",
+      "downloadUrl": "https://nodejs.org/dist/v26.15.1/node-v26.15.1-win-x64.zip",
       "archiveType": "zip",
-      "executableRelativePath": "node-v22.12.0-win-x64/node.exe"
+      "executableRelativePath": "node-v26.15.1-win-x64/node.exe"
     },
     {
       "id": "bun",
       "name": "Bun",
-      "version": "1.1.42",
+      "version": "1.5.0",
       "category": "Runtime",
       "description": "All-in-one ultra-fast JavaScript & TypeScript runtime and bundler.",
       "defaultPort": 3000,
-      "downloadUrl": "https://github.com/oven-sh/bun/releases/download/bun-v1.1.42/bun-windows-x64.zip",
+      "downloadUrl": "https://github.com/oven-sh/bun/releases/download/bun-v1.5.0/bun-windows-x64.zip",
       "archiveType": "zip",
       "executableRelativePath": "bun-windows-x64/bun.exe"
     },
     {
       "id": "deno",
       "name": "Deno",
-      "version": "2.1.4",
+      "version": "2.9.10",
       "category": "Runtime",
       "description": "Secure TypeScript & JavaScript runtime with built-in tooling.",
       "defaultPort": 8000,
-      "downloadUrl": "https://github.com/denoland/deno/releases/download/v2.1.4/deno-x86_64-pc-windows-msvc.zip",
+      "downloadUrl": "https://github.com/denoland/deno/releases/download/v2.9.10/deno-x86_64-pc-windows-msvc.zip",
       "archiveType": "zip",
       "executableRelativePath": "deno.exe"
     },
@@ -116,33 +116,33 @@
     {
       "id": "pocketbase",
       "name": "PocketBase",
-      "version": "0.23.12",
+      "version": "0.40.6",
       "category": "Database",
       "description": "Open-source single-file backend with realtime SQLite DB, Auth & Admin UI.",
       "defaultPort": 8090,
-      "downloadUrl": "https://github.com/pocketbase/pocketbase/releases/download/v0.23.12/pocketbase_0.23.12_windows_amd64.zip",
+      "downloadUrl": "https://github.com/pocketbase/pocketbase/releases/download/v0.40.6/pocketbase_0.40.6_windows_amd64.zip",
       "archiveType": "zip",
       "executableRelativePath": "pocketbase.exe"
     },
     {
       "id": "mailpit",
       "name": "Mailpit",
-      "version": "1.21.8",
+      "version": "1.35.1",
       "category": "Mail Server",
       "description": "Modern local SMTP testing server (port 1025) with sleek Web UI (port 8025).",
       "defaultPort": 8025,
-      "downloadUrl": "https://github.com/axllent/mailpit/releases/download/v1.21.8/mailpit-windows-amd64.zip",
+      "downloadUrl": "https://github.com/axllent/mailpit/releases/download/v1.35.1/mailpit-windows-amd64.zip",
       "archiveType": "zip",
       "executableRelativePath": "mailpit.exe"
     },
     {
       "id": "smtp4dev",
       "name": "Smtp4dev",
-      "version": "3.8.0",
+      "version": "3.21.0",
       "category": "Mail Server",
       "description": "Fake SMTP & IMAP server for inspecting HTML/plain emails during local dev.",
       "defaultPort": 5000,
-      "downloadUrl": "https://github.com/rnwood/smtp4dev/releases/download/3.8.0/Rnwood.Smtp4dev-win-x64-3.8.0.zip",
+      "downloadUrl": "https://github.com/smtp4dev/smtp4dev/releases/download/3.21.0/Rnwood.Smtp4dev-win-x64-3.21.0.zip",
       "archiveType": "zip",
       "executableRelativePath": "Rnwood.Smtp4dev.exe"
     },
@@ -160,11 +160,11 @@
     {
       "id": "meilisearch",
       "name": "Meilisearch",
-      "version": "1.12.2",
+      "version": "1.60.2",
       "category": "Search Server",
       "description": "Lightning-fast, typo-tolerant local full-text search engine.",
       "defaultPort": 7700,
-      "downloadUrl": "https://github.com/meilisearch/meilisearch/releases/download/v1.12.2/meilisearch-windows-amd64.exe",
+      "downloadUrl": "https://github.com/meilisearch/meilisearch/releases/download/v1.60.2/meilisearch-enterprise-windows-amd64.exe",
       "archiveType": "exe",
       "executableRelativePath": "meilisearch.exe"
     },
@@ -182,11 +182,11 @@
     {
       "id": "cloudflared",
       "name": "Cloudflare Tunnel",
-      "version": "2024.12.2",
+      "version": "2026.12.2",
       "category": "Live Share",
       "description": "Zero-hosting public HTTPS tunnel for real-time Customer Live Preview.",
       "defaultPort": 0,
-      "downloadUrl": "https://github.com/cloudflare/cloudflared/releases/download/2024.12.2/cloudflared-windows-amd64.exe",
+      "downloadUrl": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
       "archiveType": "exe",
       "executableRelativePath": "cloudflared.exe"
     },
