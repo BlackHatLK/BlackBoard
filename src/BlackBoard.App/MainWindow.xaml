@@ -94,6 +94,7 @@
                                 <MenuItem Header="Dashboard" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard" />
                                 <MenuItem Header="Code Explorer &amp; IDE" Command="{Binding OpenCodeExplorerCommand}" />
                                 <MenuItem Header="In-App Browser + DevTools" Command="{Binding SelectSectionCommand}" CommandParameter="Browser" />
+                                <MenuItem Header="SSH Terminal &amp; SFTP Explorer" Command="{Binding SelectSectionCommand}" CommandParameter="Ssh" />
                                 <Separator />
                                 <MenuItem Header="Toggle Day / Night Theme" Command="{Binding ToggleThemeCommand}" />
                                 <MenuItem Header="Open Browser DevTools (F12)" Click="OpenDevTools_Click" />
@@ -215,6 +216,26 @@
                                       StrokeThickness="1.7"
                                       Fill="Transparent"
                                       Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 M2,12 H22 M12,2 A15,15 0 0,1 12,22 A15,15 0 0,1 12,2" />
+                            </Button>
+                        </Border>
+                        <!-- SSH Terminal + SFTP Split-Screen Icon -->
+                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="Transparent" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Ssh">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Button ToolTip="SSH Terminal &amp; Local/Remote SFTP Explorer" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Ssh">
+                                <Path Width="16" Height="16" Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.8"
+                                      Fill="Transparent"
+                                      Data="M3,5 H21 V19 H3 Z M7,10 L10,12.5 L7,15 M12,15 H17" />
                             </Button>
                         </Border>
                     </StackPanel>
@@ -1302,6 +1323,23 @@
                         </DockPanel>
                     </Grid>
                 </Grid>
+
+                <!-- FULL-WIDTH SSH + SFTP SPLIT-SCREEN WORKSPACE OVERLAY (Spans Sidebar + Main Area) -->
+                <views:SshWorkspaceControl Grid.Column="1"
+                                           Grid.ColumnSpan="3"
+                                           DataContext="{Binding Ssh}"
+                                           Panel.ZIndex="10">
+                    <views:SshWorkspaceControl.Style>
+                        <Style TargetType="views:SshWorkspaceControl">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding DataContext.ActiveSection, RelativeSource={RelativeSource AncestorType=Window}}" Value="Ssh">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </views:SshWorkspaceControl.Style>
+                </views:SshWorkspaceControl>
             </Grid>
 
             <!-- VS 2026-STYLE COMPACT BOTTOM STATUS BAR -->

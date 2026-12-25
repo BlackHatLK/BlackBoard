@@ -63,6 +63,9 @@ public sealed partial class MainViewModel : ObservableObject
     // VS Code IDE Workspace (Multi-Tab Monaco Editor, Explorer, Search in Files, Quick Open & Terminal)
     public IdeWorkspaceViewModel Ide { get; }
 
+    // SSH Terminal + Dual Local/Remote SFTP Workspace
+    public SshWorkspaceViewModel Ssh { get; }
+
     private LocalSite? _pendingSilentShareSite;
 
     public ObservableCollection<PortInfo> Ports { get; } = [];
@@ -130,6 +133,12 @@ public sealed partial class MainViewModel : ObservableObject
             () => CurrentTheme,
             () => AccentHex);
         Ide.RequestFocusEditor += () => ActiveSection = "Code";
+
+        Ssh = new SshWorkspaceViewModel(
+            settings,
+            settingsService,
+            Sites,
+            msg => StatusBanner = msg);
 
         _tunnelService.StageChanged += stage =>
             Application.Current?.Dispatcher.Invoke(() =>
@@ -339,6 +348,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ShutdownServers()
     {
+        Ssh.Dispose();
         Ide.Dispose();
         _tunnelService.Stop();
         _processManager.StopAll();

@@ -11,4 +11,5 @@ public sealed class AppSettings
     public string DefaultWwwRoot { get; set; } = @"C:\www";
     public List<ServerItem> Servers { get; set; } = [];
     public List<LocalSite> Sites { get; set; } = [];
+    public List<SshProfile> SshProfiles { get; set; } = [];
 }
