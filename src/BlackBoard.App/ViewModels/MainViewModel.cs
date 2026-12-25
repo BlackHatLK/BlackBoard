@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Windows;
 using BlackBoard.App.Services;
 using BlackBoard.Core.Models;
 using BlackBoard.Core.Services;
@@ -18,6 +19,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly ServerProcessManager _processManager;
     private readonly HostsFileService _hostsService;
     private readonly LocalSiteHostService _localSiteHost;
+    private readonly CloudflareTunnelService _tunnelService;
     private readonly AppSettings _settings;
     private List<PortInfo> _allPorts;
     private List<CatalogPackage> _allCatalogPackages = [];
@@ -35,9 +37,19 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _catalogUpdatedAt = string.Empty;
     [ObservableProperty] private string _browserUrl = "https://example.com";
     [ObservableProperty] private int _activePortCount;
+    [ObservableProperty] private bool _showAllPorts;
+    [ObservableProperty] private string _portFilterButtonText = "Show All Windows Ports";
     [ObservableProperty] private int _installedCount;
     [ObservableProperty] private int _availableCount;
     [ObservableProperty] private int _updateCount;
+
+    // Customer Live Share (Cloudflare Tunnel)
+    [ObservableProperty] private LocalSite? _selectedShareSite;
+    [ObservableProperty] private bool _isTunnelRunning;
+    [ObservableProperty] private bool _isCloudflaredInstalled;
+    [ObservableProperty] private string _tunnelPublicUrl = string.Empty;
+    [ObservableProperty] private string _tunnelStatusText = "Not sharing — select a local site and click Start Live Share.";
+    [ObservableProperty] private string _tunnelLogText = string.Empty;
 
     // New Local Site inputs
     [ObservableProperty] private string _newSiteDomain = string.Empty;
@@ -74,6 +86,7 @@ public sealed partial class MainViewModel : ObservableObject
         ServerProcessManager processManager,
         HostsFileService hostsService,
         LocalSiteHostService localSiteHost,
+        CloudflareTunnelService tunnelService,
         AppSettings settings,
         List<PortInfo> initialPorts,
         CatalogManifest initialManifest,
@@ -86,6 +99,7 @@ public sealed partial class MainViewModel : ObservableObject
         _processManager = processManager;
         _hostsService = hostsService;
         _localSiteHost = localSiteHost;
+        _tunnelService = tunnelService;
         _settings = settings;
         _allPorts = initialPorts;
 
@@ -99,10 +113,39 @@ public sealed partial class MainViewModel : ObservableObject
 
         foreach (var s in settings.Servers) Servers.Add(s);
         foreach (var site in settings.Sites) Sites.Add(site);
+        SelectedShareSite = Sites.FirstOrDefault();
+
+        _tunnelService.PublicUrlReady += url =>
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                TunnelPublicUrl = url;
+                TunnelStatusText = $"Live! Anyone with this link can view {SelectedShareSite?.Domain} in real time:";
+                StatusBanner = $"Customer Live Share ready: {url}";
+            });
+
+        _tunnelService.LogReceived += line =>
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                TunnelLogText = string.IsNullOrEmpty(TunnelLogText)
+                    ? line
+                    : $"{TunnelLogText}{Environment.NewLine}{line}";
+                if (TunnelLogText.Length > 4000)
+                    TunnelLogText = TunnelLogText[^3500..];
+            });
+
+        _tunnelService.TunnelStopped += () =>
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                IsTunnelRunning = false;
+                TunnelPublicUrl = string.Empty;
+                TunnelStatusText = "Live sharing stopped.";
+            });
 
         LoadManifestIntoCollections(initialManifest);
+        RefreshCloudflaredStatus();
         ActiveCatalogTab = InstalledCount > 0 ? "Installed" : "Available";
         _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
+        _allPorts = _portScanner.GetListeningPorts();
         ApplyPortFilter();
     }
 
@@ -156,6 +199,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         PackageCatalogService.MarkInstalledPackages(_allCatalogPackages, PackagesDirectory);
         RebuildCatalogTabs();
+        RefreshCloudflaredStatus();
         ActiveCatalogTab = "Installed";
         StatusBanner = $"Installed {package.Name} v{package.Version} → {installedPath}";
     }
@@ -234,8 +278,104 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ShutdownServers()
     {
+        _tunnelService.Stop();
         _processManager.StopAll();
         _localSiteHost.StopAll();
+    }
+
+    [RelayCommand]
+    private void ToggleShowAllPorts()
+    {
+        ShowAllPorts = !ShowAllPorts;
+        PortFilterButtonText = ShowAllPorts
+            ? "Showing All Ports (Filter: BlackBoard Only)"
+            : "Show All Windows Ports";
+        ApplyPortFilter();
+        StatusBanner = ShowAllPorts
+            ? $"Showing all {_allPorts.Count} Windows listening ports."
+            : $"Showing {Ports.Count} BlackBoard-managed port(s).";
+    }
+
+    [RelayCommand]
+    private void InstallCloudflared()
+    {
+        var cfPkg = _allCatalogPackages.FirstOrDefault(p => p.Id.Equals("cloudflared", StringComparison.OrdinalIgnoreCase));
+        if (cfPkg is null)
+        {
+            StatusBanner = "Cloudflare Tunnel package not found in catalog. Click Sync Catalog first.";
+            return;
+        }
+        DownloadCatalogPackage(cfPkg);
+    }
+
+    [RelayCommand]
+    private void OpenSiteLiveShare(LocalSite? site)
+    {
+        if (site is not null)
+            SelectedShareSite = site;
+        RefreshCloudflaredStatus();
+        ActiveSection = "Deploy";
+    }
+
+    [RelayCommand]
+    private void StartCustomerShare()
+    {
+        RefreshCloudflaredStatus();
+        var site = SelectedShareSite ?? Sites.FirstOrDefault();
+        if (site is null)
+        {
+            StatusBanner = "Create a local site first before sharing with a customer.";
+            return;
+        }
+
+        SelectedShareSite = site;
+        try { SiteScaffoldService.EnsureStarterPage(site); } catch { }
+        _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
+
+        TunnelLogText = string.Empty;
+        TunnelPublicUrl = string.Empty;
+
+        var (ok, msg) = _tunnelService.StartTunnel(site, PackagesDirectory);
+        IsTunnelRunning = ok;
+        TunnelStatusText = ok ? $"Starting tunnel for {site.Domain} — waiting for Cloudflare HTTPS URL..." : msg;
+        StatusBanner = msg;
+    }
+
+    [RelayCommand]
+    private void StopCustomerShare()
+    {
+        _tunnelService.Stop();
+        IsTunnelRunning = false;
+        TunnelPublicUrl = string.Empty;
+        TunnelStatusText = "Live sharing stopped.";
+        StatusBanner = "Stopped Cloudflare Tunnel.";
+    }
+
+    [RelayCommand]
+    private void CopyTunnelUrl()
+    {
+        if (string.IsNullOrWhiteSpace(TunnelPublicUrl)) return;
+        Clipboard.SetText(TunnelPublicUrl);
+        StatusBanner = $"Copied live link to clipboard: {TunnelPublicUrl}";
+    }
+
+    [RelayCommand]
+    private void OpenTunnelUrl()
+    {
+        if (string.IsNullOrWhiteSpace(TunnelPublicUrl)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(TunnelPublicUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Could not open link: {ex.Message}";
+        }
+    }
+
+    private void RefreshCloudflaredStatus()
+    {
+        IsCloudflaredInstalled = _tunnelService.FindCloudflaredExe(PackagesDirectory) is not null;
     }
 
     [RelayCommand]
@@ -473,7 +613,16 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Ports.Clear();
         string q = SearchQuery.Trim();
-        IEnumerable<PortInfo> filtered = _allPorts;
+        int selfPid = Environment.ProcessId;
+        var managedPids = _processManager.GetManagedPids();
+
+        foreach (var p in _allPorts)
+            p.IsBlackBoard = p.Pid == selfPid || managedPids.Contains(p.Pid);
+
+        IEnumerable<PortInfo> filtered = ShowAllPorts
+            ? _allPorts
+            : _allPorts.Where(p => p.IsBlackBoard);
+
         if (!string.IsNullOrEmpty(q))
         {
             filtered = filtered.Where(p =>
@@ -481,7 +630,8 @@ public sealed partial class MainViewModel : ObservableObject
                 p.ProcessName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                 p.Pid.ToString().Contains(q, StringComparison.OrdinalIgnoreCase));
         }
+
         foreach (var item in filtered) Ports.Add(item);
-        ActivePortCount = _allPorts.Count;
+        ActivePortCount = ShowAllPorts ? _allPorts.Count : _allPorts.Count(p => p.IsBlackBoard);
     }
 }

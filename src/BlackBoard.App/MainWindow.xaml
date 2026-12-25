@@ -530,10 +530,18 @@
                         <DockPanel>
                             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                                 <StackPanel>
-                                    <TextBlock Text="Live Windows TCP Ports" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Monitor running services, detect port conflicts, and terminate blocking processes." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                    <TextBlock Text="Live Ports" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Shows only BlackBoard app &amp; managed server ports by default. Toggle to inspect all Windows ports." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <Button DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" Content="↻ Refresh" Style="{StaticResource SubtleButtonStyle}" Command="{Binding RefreshPortsCommand}" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Content="{Binding PortFilterButtonText}"
+                                            Style="{StaticResource SubtleButtonStyle}"
+                                            Command="{Binding ToggleShowAllPortsCommand}"
+                                            Margin="0,0,6,0" />
+                                    <Button Content="↻ Refresh"
+                                            Style="{StaticResource SubtleButtonStyle}"
+                                            Command="{Binding RefreshPortsCommand}" />
+                                </StackPanel>
                             </DockPanel>
 
                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="6">
@@ -561,7 +569,9 @@
                                                         </StackPanel>
 
                                                         <TextBlock Grid.Column="2" Text="{Binding Pid, StringFormat=PID {0}}" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                        <TextBlock Grid.Column="3" Text="LISTENING" VerticalAlignment="Center" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                        <Border Grid.Column="3" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding SourceTag}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                                        </Border>
 
                                                         <Button Grid.Column="4" Content="Stop" Style="{StaticResource DangerButtonStyle}"
                                                                 Command="{Binding DataContext.KillPortProcessCommand, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -675,6 +685,7 @@
                                                     <!-- Quick Controls -->
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Button Content="Preview" Style="{StaticResource AccentButtonStyle}" Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                        <Button Content="Share" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteLiveShareCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="SSL" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.ToggleSiteSslCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Folder" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Remove" Style="{StaticResource DangerButtonStyle}" Command="{Binding DataContext.RemoveLocalSiteCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
@@ -736,24 +747,111 @@
                             </Style>
                         </Grid.Style>
 
-                        <StackPanel>
-                            <TextBlock Text="SSH, FTP/SFTP Deploy &amp; Customer Live Share" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="Push directly over FTP/SFTP, manage SSH keys, and share live local previews with customers without hosting." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,12" />
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <TextBlock Text="Customer Live Share (Cloudflare Tunnel) &amp; Deploy" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Share any local .local website with a customer in real time over HTTPS—no real hosting or port forwarding required." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                            </StackPanel>
 
-                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,0,8">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
-                                    <TextBlock Text="🔗 Share with Customer (Cloudflare Quick Tunnel)" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Download 'Cloudflare Tunnel' from the Server Catalog tab to enable one-click customer HTTPS live previews." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
-                                </StackPanel>
-                            </Border>
+                                    <!-- Cloudflare Tunnel Live Share Card -->
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="14" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <DockPanel Margin="0,0,0,10">
+                                                <StackPanel>
+                                                    <TextBlock Text="🔗 Share with Customer (Cloudflare Quick Tunnel)" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding TunnelStatusText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <Button DockPanel.Dock="Right"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Center"
+                                                        Content="↓ Install Cloudflare Tunnel"
+                                                        Command="{Binding InstallCloudflaredCommand}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCloudflaredInstalled}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </DockPanel>
 
-                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
-                                <StackPanel>
-                                    <TextBlock Text="🚀 FTP / FTPS / SFTP Push &amp; SSH Manager" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Next phase: Configure Staging/Production profiles with diff sync, .bbignore rules, and post-deploy SSH hooks." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                            <!-- Site Selector + Start/Stop Controls -->
+                                            <Grid Margin="0,0,0,10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="230" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <ComboBox Grid.Column="0"
+                                                          ItemsSource="{Binding Sites}"
+                                                          SelectedItem="{Binding SelectedShareSite}"
+                                                          DisplayMemberPath="Domain"
+                                                          Style="{StaticResource ModernComboBoxStyle}"
+                                                          Margin="0,0,8,0" />
+
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                    <Button Content="▶ Start Live Share"
+                                                            Style="{StaticResource AccentButtonStyle}"
+                                                            Command="{Binding StartCustomerShareCommand}"
+                                                            Margin="0,0,6,0" />
+                                                    <Button Content="■ Stop Sharing"
+                                                            Style="{StaticResource DangerButtonStyle}"
+                                                            Command="{Binding StopCustomerShareCommand}" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- Live Public HTTPS Link Box -->
+                                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,10">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox Grid.Column="0"
+                                                             Text="{Binding TunnelPublicUrl, Mode=OneWay}"
+                                                             IsReadOnly="True"
+                                                             Background="Transparent"
+                                                             Foreground="{DynamicResource SuccessBrush}"
+                                                             FontWeight="SemiBold"
+                                                             FontSize="12"
+                                                             BorderThickness="0"
+                                                             VerticalContentAlignment="Center" />
+                                                    <Button Grid.Column="1" Content="Copy Link" Style="{StaticResource SubtleButtonStyle}" Command="{Binding CopyTunnelUrlCommand}" Margin="6,0,5,0" />
+                                                    <Button Grid.Column="2" Content="Open" Style="{StaticResource AccentButtonStyle}" Command="{Binding OpenTunnelUrlCommand}" />
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Live Tunnel Output Log -->
+                                            <TextBlock Text="Tunnel Output Log" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding TunnelLogText, Mode=OneWay}"
+                                                     IsReadOnly="True"
+                                                     TextWrapping="Wrap"
+                                                     Height="110"
+                                                     FontFamily="Consolas"
+                                                     FontSize="11"
+                                                     VerticalContentAlignment="Top"
+                                                     VerticalScrollBarVisibility="Auto"
+                                                     Style="{StaticResource ModernTextBoxStyle}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- SSH / FTP Deploy Card -->
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="🚀 FTP / FTPS / SFTP Push &amp; SSH Manager" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="Next module: Configure Staging/Production profiles with diff sync, .bbignore rules, and post-deploy SSH hooks." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
                                 </StackPanel>
-                            </Border>
-                        </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
                     </Grid>
 
                     <!-- VIEW 6: ADDON MARKET -->

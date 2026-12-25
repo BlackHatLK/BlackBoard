@@ -8,6 +8,21 @@ public sealed class ServerProcessManager
 {
     private readonly ConcurrentDictionary<string, Process> _running = new(StringComparer.OrdinalIgnoreCase);
 
+    public HashSet<int> GetManagedPids()
+    {
+        var pids = new HashSet<int>();
+        foreach (var kv in _running)
+        {
+            try
+            {
+                if (!kv.Value.HasExited)
+                    pids.Add(kv.Value.Id);
+            }
+            catch { }
+        }
+        return pids;
+    }
+
     public bool IsRunning(string packageId, out int pid)
     {
         if (_running.TryGetValue(packageId, out var proc))

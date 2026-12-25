@@ -30,6 +30,7 @@ public partial class App : Application
         var processManager = new ServerProcessManager();
         var hostsService = new HostsFileService();
         var localSiteHost = new LocalSiteHostService();
+        var tunnelService = new CloudflareTunnelService();
 
         splash.UpdateStatus("Scanning active Windows ports...", 50);
         var initialPorts = await Task.Run(() => portScanner.GetListeningPorts());
@@ -46,6 +47,7 @@ public partial class App : Application
             processManager,
             hostsService,
             localSiteHost,
+            tunnelService,
             settings,
             initialPorts,
             manifest,
