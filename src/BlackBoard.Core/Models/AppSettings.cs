@@ -4,7 +4,7 @@ public sealed class AppSettings
 {
     public string ThemeMode { get; set; } = "Dark";
     public string AccentHex { get; set; } = "#2B88B8";
-    public string CatalogUrl { get; set; } = "https://elevanttech.github.io/blackboard/catalog.json";
+    public string CatalogUrl { get; set; } = "https://blackhatlk.github.io/BlackBoard/catalog.json";
     public string PackagesDirectory { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ElevantTech", "BlackBoard", "packages");
