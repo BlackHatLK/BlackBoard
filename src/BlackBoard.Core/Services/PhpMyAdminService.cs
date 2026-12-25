@@ -28,7 +28,8 @@ public sealed class PhpMyAdminService : IDisposable
     {
         if (!string.IsNullOrWhiteSpace(packagesDirectory) && Directory.Exists(packagesDirectory))
         {
-            foreach (var id in new[] { "php-84", "php-83", "php" })
+            // Prefer PHP 8.3 for phpMyAdmin 5.2.x if installed, otherwise PHP 8.4 works cleanly with pma-php.ini
+            foreach (var id in new[] { "php-83", "php-84", "php" })
             {
                 string dir = Path.Combine(packagesDirectory, id);
                 if (!Directory.Exists(dir)) continue;
@@ -38,7 +39,6 @@ public sealed class PhpMyAdminService : IDisposable
             }
         }
 
-        // Fall back to system PATH if user has PHP installed globally
         string? pathEnv = Environment.GetEnvironmentVariable("PATH");
         if (!string.IsNullOrWhiteSpace(pathEnv))
         {
@@ -78,23 +78,20 @@ public sealed class PhpMyAdminService : IDisposable
         {
             EnsurePhpIniConfigured(phpExe);
             EnsureConfigIncPhp(pmaRoot, mariaDbPort);
+            string pmaIniPath = WriteDedicatedPmaIni(phpExe, pmaRoot);
+
+            // If port is already occupied by a stale old PHP server we don't own, pick a fresh free port or restart cleanly
+            if (!IsRunning && await CanConnectTcpAsync(Port))
+            {
+                Port = FindFreePort(Port + 1);
+            }
 
             if (!IsRunning)
             {
-                string phpDir = Path.GetDirectoryName(phpExe) ?? pmaRoot;
-                string tmpDir = Path.Combine(pmaRoot, "tmp");
-                Directory.CreateDirectory(tmpDir);
-
                 var psi = new ProcessStartInfo
                 {
                     FileName = phpExe,
-                    Arguments = $"-c \"{Path.Combine(phpDir, "php.ini")}\" " +
-                                "-d display_errors=Off " +
-                                "-d display_startup_errors=Off " +
-                                "-d \"error_reporting=E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED & ~E_NOTICE & ~E_WARNING\" " +
-                                "-d output_buffering=4096 " +
-                                $"-d \"session.save_path={tmpDir}\" " +
-                                $"-S 127.0.0.1:{Port} -t \"{pmaRoot}\"",
+                    Arguments = $"-c \"{pmaIniPath}\" -S 127.0.0.1:{Port} -t \"{pmaRoot}\"",
                     WorkingDirectory = pmaRoot,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -110,8 +107,7 @@ public sealed class PhpMyAdminService : IDisposable
                 proc.BeginErrorReadLine();
                 _serverProcess = proc;
 
-                // Wait until php -S is accepting connections
-                for (int i = 0; i < 20; i++)
+                for (int i = 0; i < 25; i++)
                 {
                     if (await CanConnectTcpAsync(Port)) break;
                     await Task.Delay(150);
@@ -151,6 +147,60 @@ public sealed class PhpMyAdminService : IDisposable
 
     public void Dispose() => Stop();
 
+    private static string WriteDedicatedPmaIni(string phpExePath, string pmaRoot)
+    {
+        string phpDir = Path.GetDirectoryName(phpExePath) ?? pmaRoot;
+        string extDir = Path.Combine(phpDir, "ext").Replace("\\", "/");
+        string tmpDir = Path.Combine(pmaRoot, "tmp");
+        Directory.CreateDirectory(tmpDir);
+        string safeTmp = tmpDir.Replace("\\", "/");
+
+        // Auto-prepend script ensures clean buffering & silences PHP 8.4 vendor E_DEPRECATED before session_start()
+        string bootstrapPath = Path.Combine(tmpDir, "bb_pma_bootstrap.php");
+        File.WriteAllText(bootstrapPath,
+            """
+            <?php
+            @ini_set('display_errors', '0');
+            @ini_set('display_startup_errors', '0');
+            error_reporting(E_ERROR | E_PARSE);
+            if (ob_get_level() === 0) {
+                ob_start();
+            }
+            """);
+
+        string safeBootstrap = bootstrapPath.Replace("\\", "/");
+        string pmaIniPath = Path.Combine(tmpDir, "pma-php.ini");
+        string ini = $"""
+            [PHP]
+            extension_dir = "{extDir}"
+            extension=mysqli
+            extension=mbstring
+            extension=pdo_mysql
+            extension=openssl
+            extension=curl
+            extension=fileinfo
+
+            display_errors = Off
+            display_startup_errors = Off
+            log_errors = On
+            error_log = "{safeTmp}/pma_php_error.log"
+            error_reporting = E_ERROR | E_PARSE
+            output_buffering = 65536
+            auto_prepend_file = "{safeBootstrap}"
+            memory_limit = 256M
+            upload_max_filesize = 128M
+            post_max_size = 128M
+            max_execution_time = 120
+
+            [Session]
+            session.save_handler = files
+            session.save_path = "{safeTmp}"
+            """;
+
+        File.WriteAllText(pmaIniPath, ini);
+        return pmaIniPath;
+    }
+
     private static void EnsurePhpIniConfigured(string phpExePath)
     {
         string? phpDir = Path.GetDirectoryName(phpExePath);
@@ -169,12 +219,10 @@ public sealed class PhpMyAdminService : IDisposable
         string text = File.ReadAllText(iniPath);
         string updated = text;
 
-        // Enable extension_dir = "ext"
         updated = Regex.Replace(updated, @"^\s*;\s*extension_dir\s*=\s*""ext""", "extension_dir = \"ext\"", RegexOptions.Multiline);
         if (!Regex.IsMatch(updated, @"^\s*extension_dir\s*=", RegexOptions.Multiline))
             updated += "\r\nextension_dir = \"ext\"\r\n";
 
-        // Enable extensions required by phpMyAdmin & modern PHP web apps
         foreach (var ext in new[] { "mysqli", "mbstring", "pdo_mysql", "openssl", "curl", "fileinfo" })
         {
             string pattern = $@"^\s*;\s*extension\s*=\s*{ext}\b";
@@ -217,6 +265,22 @@ public sealed class PhpMyAdminService : IDisposable
             """;
 
         File.WriteAllText(configPath, config);
+    }
+
+    private static int FindFreePort(int startPort)
+    {
+        for (int p = startPort; p < startPort + 50; p++)
+        {
+            try
+            {
+                var l = new TcpListener(System.Net.IPAddress.Loopback, p);
+                l.Start();
+                l.Stop();
+                return p;
+            }
+            catch { }
+        }
+        return startPort;
     }
 
     private static async Task<bool> CanConnectTcpAsync(int port)
