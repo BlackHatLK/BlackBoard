@@ -80,7 +80,7 @@ public sealed class ServerProcessManager
 
         int port = pkg.ConfiguredPort > 0 ? pkg.ConfiguredPort : pkg.DefaultPort;
         string workDir = Path.GetDirectoryName(pkg.ResolvedExecutablePath) ?? pkg.InstalledDirectory;
-        string args = BuildDefaultArguments(pkg.Id, port, workDir);
+        string args = BuildDefaultArguments(pkg.Id, port, pkg.ResolvedExecutablePath);
 
         try
         {
@@ -202,15 +202,22 @@ public sealed class ServerProcessManager
         return null;
     }
 
-    private static string BuildDefaultArguments(string id, int port, string workDir) => id.ToLowerInvariant() switch
+    private static string BuildDefaultArguments(string id, int port, string exePath)
     {
-        "php-84" or "php-83" => $"-b 127.0.0.1:{(port > 0 ? port : 9000)}",
-        "caddy" => $"file-server --listen :{(port > 0 ? port : 80)}",
-        "mailpit" => $"--listen 127.0.0.1:{(port > 0 ? port : 8025)} --smtp 127.0.0.1:1025",
-        "pocketbase" => $"serve --http=127.0.0.1:{(port > 0 ? port : 8090)}",
-        "redis" => $"--port {(port > 0 ? port : 6379)}",
-        "meilisearch" => $"--http-addr 127.0.0.1:{(port > 0 ? port : 7700)}",
-        "minio" => $"server \"{Path.Combine(workDir, "data")}\" --address :{(port > 0 ? port : 9000)}",
-        _ => string.Empty
-    };
+        if (id.Equals("mariadb", StringComparison.OrdinalIgnoreCase))
+        {
+            string? dataDir = MariaDbService.EnsurePortableDataDirInitialized(exePath);
+            int p = port > 0 ? port : 3306;
+            return !string.IsNullOrEmpty(dataDir)
+                ? $"--datadir=\"{dataDir}\" --port={p} --console"
+                : $"--port={p} --console";
+        }
+
+        return id.ToLowerInvariant() switch
+        {
+            "php-84" or "php-83" => $"-b 127.0.0.1:{(port > 0 ? port : 9000)}",
+            "mailpit" => $"--listen 127.0.0.1:{(port > 0 ? port : 8025)} --smtp 127.0.0.1:1025",
+            _ => string.Empty
+        };
+    }
 }

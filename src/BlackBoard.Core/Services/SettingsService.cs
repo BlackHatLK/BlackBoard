@@ -55,17 +55,14 @@ public sealed class SettingsService
         AccentHex = "#2B88B8",
         Servers =
         [
-            new ServerItem { Name = "Nginx", Version = "1.26.2", Category = "Web", Port = 80, IsInstalled = false, Status = "Stopped" },
-            new ServerItem { Name = "Apache", Version = "2.4.62", Category = "Web", Port = 8080, IsInstalled = false, Status = "Stopped" },
-            new ServerItem { Name = "MySQL", Version = "8.4.3", Category = "Database", Port = 3306, IsInstalled = false, Status = "Stopped" },
-            new ServerItem { Name = "Redis", Version = "7.4.1", Category = "Database", Port = 6379, IsInstalled = false, Status = "Stopped" },
-            new ServerItem { Name = "PHP", Version = "8.3.14", Category = "Runtime", Port = 9000, IsInstalled = false, Status = "Stopped" },
-            new ServerItem { Name = "Node.js", Version = "22.12 LTS", Category = "Runtime", Port = 3000, IsInstalled = false, Status = "Stopped" }
+            new ServerItem { Name = "Nginx", Version = "1.26.2", Category = "Web Server", Port = 80, IsInstalled = false, Status = "Stopped" },
+            new ServerItem { Name = "MariaDB", Version = "11.4.4", Category = "Database", Port = 3306, IsInstalled = false, Status = "Stopped" },
+            new ServerItem { Name = "PHP 8.4 (NTS)", Version = "8.4.29", Category = "Runtime", Port = 9000, IsInstalled = false, Status = "Stopped" },
+            new ServerItem { Name = "Node.js LTS", Version = "26.15.1", Category = "Runtime", Port = 3000, IsInstalled = false, Status = "Stopped" }
         ],
         Sites =
         [
-            new LocalSite { Domain = "myapp.local", DocumentRoot = @"C:\www\myapp", WebServer = "Nginx", Runtime = "PHP 8.4 (NTS)", Database = "MariaDB", Port = 80, SslEnabled = true },
-            new LocalSite { Domain = "api.local", DocumentRoot = @"C:\www\api", WebServer = "Reverse Proxy", Runtime = "Node.js LTS", Database = "Redis", Port = 3000, SslEnabled = false }
+            new LocalSite { Domain = "myapp.local", DocumentRoot = @"C:\www\myapp", WebServer = "Nginx", Runtime = "PHP 8.4 (NTS)", Database = "MariaDB", Port = 80, SslEnabled = false }
         ]
     };
 }

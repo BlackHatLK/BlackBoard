@@ -178,7 +178,6 @@
                             <TextBlock Text="Web Server" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
                             <ComboBox x:Name="WebServerCombo" Style="{StaticResource ModernComboBoxStyle}" SelectedIndex="0">
                                 <ComboBoxItem Content="Nginx" />
-                                <ComboBoxItem Content="Caddy" />
                                 <ComboBoxItem Content="Reverse Proxy" />
                             </ComboBox>
                         </StackPanel>
@@ -190,8 +189,6 @@
                                 <ComboBoxItem Content="PHP 8.4 (NTS)" />
                                 <ComboBoxItem Content="PHP 8.3 (NTS)" />
                                 <ComboBoxItem Content="Node.js LTS" />
-                                <ComboBoxItem Content="Bun" />
-                                <ComboBoxItem Content="Python 3.12" />
                                 <ComboBoxItem Content="Static HTML" />
                             </ComboBox>
                         </StackPanel>
@@ -202,8 +199,6 @@
                             <ComboBox x:Name="DatabaseCombo" Style="{StaticResource ModernComboBoxStyle}" SelectedIndex="1">
                                 <ComboBoxItem Content="None" />
                                 <ComboBoxItem Content="MariaDB" />
-                                <ComboBoxItem Content="Redis" />
-                                <ComboBoxItem Content="PocketBase" />
                             </ComboBox>
                         </StackPanel>
 

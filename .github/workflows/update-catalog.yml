@@ -30,7 +30,7 @@ jobs:
 
           def latest_github_release(repo, suffix_or_contains):
               data = fetch_json(f"https://api.github.com/repos/{repo}/releases/latest")
-              tag = data["tag_name"].lstrip("v").replace("bun-v", "")
+              tag = data["tag_name"].lstrip("v")
               for asset in data.get("assets", []):
                   name = asset["name"]
                   if name.endswith(suffix_or_contains) or suffix_or_contains in name:
@@ -41,18 +41,12 @@ jobs:
               catalog = json.load(f)
 
           github_sources = {
-              "caddy": ("caddyserver/caddy", "windows_amd64.zip"),
-              "bun": ("oven-sh/bun", "bun-windows-x64.zip"),
-              "deno": ("denoland/deno", "x86_64-pc-windows-msvc.zip"),
-              "pocketbase": ("pocketbase/pocketbase", "windows_amd64.zip"),
               "mailpit": ("axllent/mailpit", "windows-amd64.zip"),
-              "smtp4dev": ("rnwood/smtp4dev", "win-x64"),
-              "meilisearch": ("meilisearch/meilisearch", "windows-amd64.exe"),
               "cloudflared": ("cloudflare/cloudflared", "windows-amd64.exe"),
               "mkcert": ("FiloSottile/mkcert", "windows-amd64.exe"),
           }
 
-          # 1. Update GitHub-hosted servers
+          # 1. Update GitHub-hosted essentials
           for pkg in catalog["packages"]:
               pid = pkg["id"]
               if pid in github_sources:
@@ -109,5 +103,5 @@ jobs:
           git config user.name "ElevantTech Bot"
           git config user.email "bot@elevanttech.local"
           git add docs/catalog.json
-          git diff --cached --quiet || git commit -m "chore(catalog): auto-update server package links"
+          git diff --cached --quiet || git commit -m "chore(catalog): auto-update essential server package links"
           git push

@@ -20,6 +20,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HostsFileService _hostsService;
     private readonly LocalSiteHostService _localSiteHost;
     private readonly CloudflareTunnelService _tunnelService;
+    private readonly MariaDbService _mariaDbService = new();
     private readonly AppSettings _settings;
     private List<PortInfo> _allPorts;
     private List<CatalogPackage> _allCatalogPackages = [];
@@ -68,7 +69,19 @@ public sealed partial class MainViewModel : ObservableObject
 
     private LocalSite? _pendingSilentShareSite;
 
+    // MariaDB Database Manager
+    [ObservableProperty] private bool _isMariaDbInstalled;
+    [ObservableProperty] private bool _isMariaDbRunning;
+    [ObservableProperty] private string _mariaDbStatusText = "MariaDB not installed";
+    [ObservableProperty] private bool _isAddingDatabase;
+    [ObservableProperty] private string _newDatabaseName = string.Empty;
+    [ObservableProperty] private MariaDatabaseInfo? _selectedDatabase;
+    [ObservableProperty] private string _sqlQueryText = "SHOW TABLES;";
+    [ObservableProperty] private string _sqlResultOutput = string.Empty;
+
     public ObservableCollection<PortInfo> Ports { get; } = [];
+    public ObservableCollection<MariaDatabaseInfo> MariaDatabases { get; } = [];
+    public ObservableCollection<string> SelectedDatabaseTables { get; } = [];
     public ObservableCollection<CatalogPackage> InstalledPackages { get; } = [];
     public ObservableCollection<CatalogPackage> AvailablePackages { get; } = [];
     public ObservableCollection<CatalogPackage> UpdatePackages { get; } = [];
@@ -185,6 +198,12 @@ public sealed partial class MainViewModel : ObservableObject
         ActiveCatalogTab = InstalledCount > 0 ? "Installed" : "Available";
         ApplyPortFilter();
         Ide.EnsureSiteLoaded();
+        _ = RefreshDatabasesAsync();
+    }
+
+    partial void OnSelectedDatabaseChanged(MariaDatabaseInfo? value)
+    {
+        _ = LoadSelectedDatabaseTablesAsync();
     }
 
     partial void OnSearchQueryChanged(string value)
@@ -269,6 +288,9 @@ public sealed partial class MainViewModel : ObservableObject
             OpenSiteLiveShare(siteToShare);
             return;
         }
+
+        if (package.Id.Equals("mariadb", StringComparison.OrdinalIgnoreCase))
+            _ = RefreshDatabasesAsync();
 
         ActiveCatalogTab = "Installed";
         StatusBanner = $"Installed {package.Name} v{package.Version} → {installedPath}";
@@ -467,6 +489,166 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshCloudflaredStatus()
     {
         IsCloudflaredInstalled = _tunnelService.FindCloudflaredExe(PackagesDirectory) is not null;
+    }
+
+    // ────────────────────────── MARIADB DATABASE MANAGER ──────────────────────────
+
+    private int GetMariaDbPort()
+    {
+        var pkg = _allCatalogPackages.FirstOrDefault(p => p.Id.Equals("mariadb", StringComparison.OrdinalIgnoreCase));
+        return pkg is { ConfiguredPort: > 0 } ? pkg.ConfiguredPort : 3306;
+    }
+
+    [RelayCommand]
+    private void ToggleAddDatabase()
+    {
+        IsAddingDatabase = !IsAddingDatabase;
+        if (IsAddingDatabase) NewDatabaseName = string.Empty;
+    }
+
+    [RelayCommand]
+    private void InstallMariaDb()
+    {
+        var mariaPkg = _allCatalogPackages.FirstOrDefault(p => p.Id.Equals("mariadb", StringComparison.OrdinalIgnoreCase));
+        if (mariaPkg is null)
+        {
+            StatusBanner = "MariaDB package not found in catalog. Click Sync Catalog first.";
+            return;
+        }
+        DownloadCatalogPackage(mariaPkg);
+    }
+
+    [RelayCommand]
+    private async Task StartMariaDbAsync()
+    {
+        var mariaPkg = _allCatalogPackages.FirstOrDefault(p => p.Id.Equals("mariadb", StringComparison.OrdinalIgnoreCase));
+        if (mariaPkg is null || !mariaPkg.IsInstalled)
+        {
+            InstallMariaDb();
+            return;
+        }
+
+        MariaDbStatusText = "Starting MariaDB...";
+        StatusBanner = "Initializing & starting MariaDB...";
+        var (ok, msg) = await Task.Run(() => _processManager.Start(mariaPkg));
+        StatusBanner = msg;
+
+        if (ok)
+        {
+            // Wait briefly for mariadbd to accept connections on TCP port
+            await Task.Delay(1500);
+            RebuildCatalogTabs();
+            await RefreshPortsAsync();
+            await RefreshDatabasesAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshDatabasesAsync()
+    {
+        IsMariaDbInstalled = _mariaDbService.IsInstalled(PackagesDirectory);
+        if (!IsMariaDbInstalled)
+        {
+            IsMariaDbRunning = false;
+            MariaDatabases.Clear();
+            MariaDbStatusText = "MariaDB is not installed — click Install MariaDB to get started.";
+            return;
+        }
+
+        int port = GetMariaDbPort();
+        var (ok, dbs, msg) = await _mariaDbService.ListDatabasesAsync(PackagesDirectory, port);
+        IsMariaDbRunning = ok;
+
+        MariaDatabases.Clear();
+        foreach (var db in dbs) MariaDatabases.Add(db);
+
+        MariaDbStatusText = ok
+            ? $"Running on 127.0.0.1:{port} (user: root) • {dbs.Count} database(s)"
+            : $"MariaDB installed (port {port}) — stopped or initializing. Click Start MariaDB.";
+
+        if (SelectedDatabase is not null)
+            SelectedDatabase = MariaDatabases.FirstOrDefault(d => d.Name.Equals(SelectedDatabase.Name, StringComparison.OrdinalIgnoreCase));
+        else if (MariaDatabases.Count > 0)
+            SelectedDatabase = MariaDatabases[0];
+    }
+
+    [RelayCommand]
+    private async Task CreateDatabaseAsync()
+    {
+        string name = NewDatabaseName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusBanner = "Enter a database name (e.g. myproject_db).";
+            return;
+        }
+
+        if (!IsMariaDbInstalled)
+        {
+            InstallMariaDb();
+            return;
+        }
+
+        if (!IsMariaDbRunning)
+            await StartMariaDbAsync();
+
+        var (ok, msg) = await _mariaDbService.CreateDatabaseAsync(PackagesDirectory, name, GetMariaDbPort());
+        StatusBanner = msg;
+        if (ok)
+        {
+            NewDatabaseName = string.Empty;
+            IsAddingDatabase = false;
+            await RefreshDatabasesAsync();
+            SelectedDatabase = MariaDatabases.FirstOrDefault(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [RelayCommand]
+    private async Task DropDatabaseAsync(MariaDatabaseInfo? db)
+    {
+        if (db is null) return;
+        var (ok, msg) = await _mariaDbService.DropDatabaseAsync(PackagesDirectory, db.Name, GetMariaDbPort());
+        StatusBanner = msg;
+        if (ok) await RefreshDatabasesAsync();
+    }
+
+    [RelayCommand]
+    private void CopyDatabaseConnection(MariaDatabaseInfo? db)
+    {
+        if (db is null) return;
+        Clipboard.SetText(db.ConnectionString);
+        StatusBanner = $"Copied connection URL: {db.ConnectionString}";
+    }
+
+    [RelayCommand]
+    private void InspectDatabase(MariaDatabaseInfo? db)
+    {
+        if (db is not null) SelectedDatabase = db;
+        ActiveSection = "Databases";
+        ActiveSidebarMode = "Dashboard";
+    }
+
+    [RelayCommand]
+    private async Task RunSqlQueryAsync()
+    {
+        if (string.IsNullOrWhiteSpace(SqlQueryText)) return;
+        var (_, output) = await _mariaDbService.ExecuteSqlAsync(
+            PackagesDirectory,
+            SelectedDatabase?.Name,
+            SqlQueryText.Trim(),
+            GetMariaDbPort());
+        SqlResultOutput = output;
+        await RefreshDatabasesAsync();
+    }
+
+    private async Task LoadSelectedDatabaseTablesAsync()
+    {
+        SelectedDatabaseTables.Clear();
+        if (SelectedDatabase is null || !IsMariaDbRunning) return;
+        var (ok, tables, _) = await _mariaDbService.ListTablesAsync(PackagesDirectory, SelectedDatabase.Name, GetMariaDbPort());
+        if (ok)
+        {
+            foreach (var t in tables) SelectedDatabaseTables.Add(t);
+        }
     }
 
     [RelayCommand]

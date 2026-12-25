@@ -68,8 +68,7 @@ public sealed class CatalogPackage
     public int RunningPid { get; set; }
 
     [JsonIgnore]
-    public bool IsBackgroundService => Id.ToLowerInvariant() is
-        "mariadb" or "redis" or "mailpit" or "smtp4dev" or "mailhog" or "meilisearch" or "minio" or "pocketbase";
+    public bool IsBackgroundService => Id.ToLowerInvariant() is "mariadb" or "mailpit";
 
     [JsonIgnore]
     public bool HasUpdate => IsInstalled &&
