@@ -1,0 +1,253 @@
+<Window x:Class="BlackBoard.App.Views.AddSiteDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Width="540"
+        Height="490">
+
+    <Border Background="{DynamicResource WindowBgBrush}"
+            BorderBrush="{DynamicResource BorderSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            Margin="10">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.45" Color="#000000" />
+        </Border.Effect>
+
+        <Grid Margin="20,16">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Dialog Header -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,14" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <StackPanel>
+                    <TextBlock Text="Create New Local Website"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Configure local domain (.local), favicon, custom www path, PHP/runtime &amp; SSL."
+                               FontSize="11"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+                <Button DockPanel.Dock="Right"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Content="✕"
+                        Style="{StaticResource CaptionButtonStyle}"
+                        Click="Cancel_Click" />
+            </DockPanel>
+
+            <!-- Form Content -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,0,4,0">
+
+                    <!-- Favicon + Domain Row -->
+                    <Border Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="12"
+                            Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <!-- Favicon Preview Box -->
+                            <StackPanel Grid.Column="0" HorizontalAlignment="Center" Margin="0,0,14,0">
+                                <Border Width="52" Height="52"
+                                        CornerRadius="10"
+                                        Background="{DynamicResource InputBgBrush}"
+                                        BorderBrush="{DynamicResource AccentBrush}"
+                                        BorderThickness="1.2"
+                                        Cursor="Hand"
+                                        MouseLeftButtonUp="ChooseFavicon_Click"
+                                        ToolTip="Click to choose site favicon">
+                                    <Grid>
+                                        <TextBlock x:Name="FaviconFallbackText"
+                                                   Text="B"
+                                                   FontSize="22"
+                                                   FontWeight="Bold"
+                                                   FontStyle="Italic"
+                                                   Foreground="{DynamicResource AccentBrush}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center" />
+                                        <Image x:Name="FaviconPreviewImg"
+                                               Width="34" Height="34"
+                                               Stretch="Uniform"
+                                               Visibility="Collapsed" />
+                                    </Grid>
+                                </Border>
+                                <Button Content="Favicon"
+                                        FontSize="10.5"
+                                        Padding="6,2"
+                                        Margin="0,5,0,0"
+                                        Style="{StaticResource SubtleButtonStyle}"
+                                        Click="ChooseFavicon_Click" />
+                            </StackPanel>
+
+                            <!-- Domain Name + .local suffix -->
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Local Domain Name"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,5" />
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBox x:Name="DomainNameBox"
+                                             Text="myproject"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             TextChanged="UpdatePreviewUrl" />
+
+                                    <Border Grid.Column="1"
+                                            Background="{DynamicResource InputBgBrush}"
+                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="5"
+                                            Padding="10,4"
+                                            Margin="5,0,0,0"
+                                            VerticalAlignment="Stretch">
+                                        <TextBlock Text=".local"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource AccentBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock x:Name="LivePreviewUrlText"
+                                           Text="Preview: https://myproject.local"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource SuccessBrush}"
+                                           Margin="2,6,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- Document Root (www Path) -->
+                    <TextBlock Text="Document Root (Custom www Path)"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               Margin="0,0,0,5" />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="DocumentRootBox"
+                                 Style="{StaticResource ModernTextBoxStyle}"
+                                 Margin="0,0,6,0" />
+                        <Button Grid.Column="1"
+                                Content="Browse..."
+                                Style="{StaticResource SubtleButtonStyle}"
+                                Click="BrowseFolder_Click" />
+                    </Grid>
+
+                    <!-- Web Hosting Stack Grid -->
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="10" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!-- Web Server -->
+                        <StackPanel Grid.Row="0" Grid.Column="0">
+                            <TextBlock Text="Web Server" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                            <ComboBox x:Name="WebServerCombo" Style="{StaticResource ModernComboBoxStyle}" SelectedIndex="0">
+                                <ComboBoxItem Content="Nginx" />
+                                <ComboBoxItem Content="Caddy" />
+                                <ComboBoxItem Content="Reverse Proxy" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- PHP / Runtime Version -->
+                        <StackPanel Grid.Row="0" Grid.Column="2">
+                            <TextBlock Text="PHP / Runtime Version" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                            <ComboBox x:Name="RuntimeCombo" Style="{StaticResource ModernComboBoxStyle}" SelectedIndex="0">
+                                <ComboBoxItem Content="PHP 8.4 (NTS)" />
+                                <ComboBoxItem Content="PHP 8.3 (NTS)" />
+                                <ComboBoxItem Content="Node.js LTS" />
+                                <ComboBoxItem Content="Bun" />
+                                <ComboBoxItem Content="Python 3.12" />
+                                <ComboBoxItem Content="Static HTML" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- Database -->
+                        <StackPanel Grid.Row="2" Grid.Column="0">
+                            <TextBlock Text="Database" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                            <ComboBox x:Name="DatabaseCombo" Style="{StaticResource ModernComboBoxStyle}" SelectedIndex="1">
+                                <ComboBoxItem Content="None" />
+                                <ComboBoxItem Content="MariaDB" />
+                                <ComboBoxItem Content="Redis" />
+                                <ComboBoxItem Content="PocketBase" />
+                            </ComboBox>
+                        </StackPanel>
+
+                        <!-- Port -->
+                        <StackPanel Grid.Row="2" Grid.Column="2">
+                            <TextBlock Text="Listen Port" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                            <TextBox x:Name="PortBox" Text="80" Style="{StaticResource ModernTextBoxStyle}" TextChanged="UpdatePreviewUrl" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Local SSL Toggle Card -->
+                    <Border Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8">
+                        <CheckBox x:Name="SslCheckBox"
+                                  IsChecked="True"
+                                  Checked="UpdatePreviewUrl"
+                                  Unchecked="UpdatePreviewUrl"
+                                  Foreground="{DynamicResource TextPrimaryBrush}"
+                                  FontSize="12">
+                            <StackPanel>
+                                <TextBlock Text="Enable Trusted Local SSL (HTTPS)" FontWeight="SemiBold" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="Automatically configure https:// with a trusted local certificate." FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </CheckBox>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Footer Buttons -->
+            <StackPanel Grid.Row="2"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Right"
+                        Margin="0,14,0,0">
+                <Button Content="Cancel"
+                        Style="{StaticResource SubtleButtonStyle}"
+                        Click="Cancel_Click"
+                        Margin="0,0,8,0" />
+                <Button Content="+ Create Local Site"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Click="Create_Click" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

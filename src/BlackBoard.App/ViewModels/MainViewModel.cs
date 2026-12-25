@@ -62,6 +62,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public event Action<string>? NavigateBrowserRequested;
     public event Action<CatalogPackage, string, PackageDownloaderService>? DownloadPackageRequested;
+    public event Action<string>? OpenAddSiteDialogRequested;
 
     public MainViewModel(
         SettingsService settingsService,
@@ -284,32 +285,18 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AddLocalSite()
+    private void OpenAddSiteDialog()
     {
-        string domain = NewSiteDomain.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(domain))
-        {
-            StatusBanner = "Enter a local domain name (e.g. shop.test).";
-            return;
-        }
+        OpenAddSiteDialogRequested?.Invoke(DefaultWwwRoot);
+    }
 
-        var site = new LocalSite
-        {
-            Domain = domain,
-            DocumentRoot = string.IsNullOrWhiteSpace(NewSiteRoot)
-                ? Path.Combine(DefaultWwwRoot, domain)
-                : NewSiteRoot.Trim(),
-            Port = NewSitePort > 0 ? NewSitePort : 80,
-            SslEnabled = NewSiteSsl,
-            Mode = "Static / PHP"
-        };
-
+    public void AddCreatedSite(LocalSite site)
+    {
         Sites.Insert(0, site);
         _settings.Sites.Insert(0, site);
         _settingsService.Save(_settings);
-
-        NewSiteDomain = string.Empty;
-        StatusBanner = $"Added local site {site.Domain} → {site.DocumentRoot}";
+        ActiveSection = "Sites";
+        StatusBanner = $"Created {site.Domain} ({site.WebServer} • {site.Runtime} • {site.Database}) → {site.DocumentRoot}";
     }
 
     [RelayCommand]
@@ -328,6 +315,14 @@ public sealed partial class MainViewModel : ObservableObject
         if (site is null) return;
         site.SslEnabled = !site.SslEnabled;
         _settingsService.Save(_settings);
+
+        int idx = Sites.IndexOf(site);
+        if (idx >= 0)
+        {
+            Sites.RemoveAt(idx);
+            Sites.Insert(idx, site);
+        }
+
         StatusBanner = $"{site.Domain}: Local SSL {(site.SslEnabled ? "enabled (HTTPS)" : "disabled (HTTP)")}.";
     }
 

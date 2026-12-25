@@ -64,8 +64,8 @@ public sealed class SettingsService
         ],
         Sites =
         [
-            new LocalSite { Domain = "myapp.test", DocumentRoot = @"C:\www\myapp", Mode = "Static / PHP", Port = 80, SslEnabled = true },
-            new LocalSite { Domain = "api.local", DocumentRoot = @"C:\www\api", Mode = "Reverse Proxy", Port = 3000, SslEnabled = false }
+            new LocalSite { Domain = "myapp.local", DocumentRoot = @"C:\www\myapp", WebServer = "Nginx", Runtime = "PHP 8.4 (NTS)", Database = "MariaDB", Port = 80, SslEnabled = true },
+            new LocalSite { Domain = "api.local", DocumentRoot = @"C:\www\api", WebServer = "Reverse Proxy", Runtime = "Node.js LTS", Database = "Redis", Port = 3000, SslEnabled = false }
         ]
     };
 }

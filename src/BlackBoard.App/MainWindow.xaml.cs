@@ -26,6 +26,7 @@ public partial class MainWindow : Window
 
         _viewModel.NavigateBrowserRequested += async url => await NavigateBrowserAsync(url);
         _viewModel.DownloadPackageRequested += OnDownloadPackageRequested;
+        _viewModel.OpenAddSiteDialogRequested += OnOpenAddSiteDialogRequested;
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -92,6 +93,19 @@ public partial class MainWindow : Window
         }
 
         Marshal.StructureToPtr(mmi, lParam, true);
+    }
+
+    private void OnOpenAddSiteDialogRequested(string defaultWwwRoot)
+    {
+        var dialog = new AddSiteDialog(defaultWwwRoot)
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() == true && dialog.CreatedSite is not null)
+        {
+            _viewModel.AddCreatedSite(dialog.CreatedSite);
+        }
     }
 
     private void OnDownloadPackageRequested(CatalogPackage package, string packagesRoot, PackageDownloaderService downloader)

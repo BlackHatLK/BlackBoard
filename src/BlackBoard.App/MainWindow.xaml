@@ -63,7 +63,7 @@
 
                         <Menu Style="{StaticResource IdeMenuStyle}">
                             <MenuItem Header="_File" Style="{StaticResource IdeMenuItemStyle}">
-                                <MenuItem Header="New Local Site..." Command="{Binding SelectSectionCommand}" CommandParameter="Sites" />
+                                <MenuItem Header="New Local Site..." Command="{Binding OpenAddSiteDialogCommand}" />
                                 <MenuItem Header="Import Manual Package..." Click="ImportPackage_Click" />
                                 <Separator />
                                 <MenuItem Header="Settings" Command="{Binding SelectSectionCommand}" CommandParameter="Settings" />
@@ -177,7 +177,7 @@
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                             <TextBlock Text="EXPLORER" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="+ Site" Style="{StaticResource AccentButtonStyle}" Padding="7,3" FontSize="11" Command="{Binding SelectSectionCommand}" CommandParameter="Sites" />
+                            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="+ Site" Style="{StaticResource AccentButtonStyle}" Padding="7,3" FontSize="11" Command="{Binding OpenAddSiteDialogCommand}" />
                         </DockPanel>
 
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -590,50 +590,87 @@
                         </Grid.Style>
 
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                                <TextBlock Text="Local Websites, Custom Domains &amp; SSL" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="Bind local domains to custom www folders with local HTTPS and instant in-app preview." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" />
-
-                                <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="8">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="165" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="70" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBox Grid.Column="0" Text="{Binding NewSiteDomain, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" ToolTip="Domain (e.g. shop.test)" Margin="0,0,6,0" />
-                                        <TextBox Grid.Column="1" Text="{Binding NewSiteRoot, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" ToolTip="Custom www folder" Margin="0,0,6,0" />
-                                        <TextBox Grid.Column="2" Text="{Binding NewSitePort, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" ToolTip="Port" Margin="0,0,6,0" />
-                                        <CheckBox Grid.Column="3" Content="SSL" IsChecked="{Binding NewSiteSsl}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="4,0,10,0" />
-                                        <Button Grid.Column="4" Content="+ Add Site" Style="{StaticResource AccentButtonStyle}" Command="{Binding AddLocalSiteCommand}" />
-                                    </Grid>
-                                </Border>
-                            </StackPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <StackPanel>
+                                    <TextBlock Text="Local Websites, Custom Domains (.local) &amp; SSL" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Create local sites with custom favicons, PHP/runtime versions, custom www paths, and trusted HTTPS." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                </StackPanel>
+                                <Button DockPanel.Dock="Right"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Content="+ New Local Site"
+                                        Style="{StaticResource AccentButtonStyle}"
+                                        Command="{Binding OpenAddSiteDialogCommand}" />
+                            </DockPanel>
 
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <ItemsControl ItemsSource="{Binding Sites}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="12,9" Margin="0,0,0,6">
+                                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="12,10" Margin="0,0,0,7">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
 
-                                                    <StackPanel VerticalAlignment="Center">
+                                                    <!-- Site Favicon / Monogram Badge -->
+                                                    <Border Grid.Column="0"
+                                                            Width="38" Height="38"
+                                                            CornerRadius="8"
+                                                            Background="{DynamicResource InputBgBrush}"
+                                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="1"
+                                                            Margin="0,0,12,0"
+                                                            VerticalAlignment="Center">
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding InitialLetter}"
+                                                                       FontSize="16"
+                                                                       FontWeight="Bold"
+                                                                       FontStyle="Italic"
+                                                                       Foreground="{DynamicResource AccentBrush}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                            <Image Source="{Binding FaviconPath}"
+                                                                   Width="24" Height="24"
+                                                                   Stretch="Uniform">
+                                                                <Image.Style>
+                                                                    <Style TargetType="Image">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasFavicon}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Image.Style>
+                                                            </Image>
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- Domain, Stack Badges & www Path -->
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                         <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Domain}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                            <TextBlock Text="{Binding Domain}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                                             <Border Background="{DynamicResource SuccessBgBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
-                                                                <TextBlock Text="{Binding PreviewUrl}" FontSize="10.5" Foreground="{DynamicResource SuccessBrush}" />
+                                                                <TextBlock Text="{Binding PreviewUrl}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                            </Border>
+                                                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="6,0,0,0">
+                                                                <TextBlock Text="{Binding WebServer}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                            </Border>
+                                                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="5,0,0,0">
+                                                                <TextBlock Text="{Binding Runtime}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" />
+                                                            </Border>
+                                                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="5,0,0,0">
+                                                                <TextBlock Text="{Binding Database}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                             </Border>
                                                         </StackPanel>
-                                                        <TextBlock Text="{Binding DocumentRoot}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                                        <TextBlock Text="{Binding DocumentRoot}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,4,0,0" />
                                                     </StackPanel>
 
-                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <!-- Quick Controls -->
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Button Content="Preview" Style="{StaticResource AccentButtonStyle}" Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="SSL" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.ToggleSiteSslCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Folder" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
