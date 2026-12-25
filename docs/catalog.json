@@ -59,6 +59,17 @@
       "executableRelativePath": "mariadb-11.4.4-winx64/bin/mariadbd.exe"
     },
     {
+      "id": "phpmyadmin",
+      "name": "phpMyAdmin",
+      "version": "5.2.2",
+      "category": "Database UI",
+      "description": "Web-based MariaDB database administration panel opened directly inside BlackBoard.",
+      "defaultPort": 8088,
+      "downloadUrl": "https://files.phpmyadmin.net/phpMyAdmin/5.2.2/phpMyAdmin-5.2.2-english.zip",
+      "archiveType": "zip",
+      "executableRelativePath": "phpMyAdmin-5.2.2-english/index.php"
+    },
+    {
       "id": "mailpit",
       "name": "Mailpit",
       "version": "1.21.8",

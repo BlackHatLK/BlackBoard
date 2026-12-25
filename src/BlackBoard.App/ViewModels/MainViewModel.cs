@@ -21,6 +21,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly LocalSiteHostService _localSiteHost;
     private readonly CloudflareTunnelService _tunnelService;
     private readonly MariaDbService _mariaDbService = new();
+    private readonly PhpMyAdminService _phpMyAdminService = new();
     private readonly AppSettings _settings;
     private List<PortInfo> _allPorts;
     private List<CatalogPackage> _allCatalogPackages = [];
@@ -68,6 +69,8 @@ public sealed partial class MainViewModel : ObservableObject
     public SshWorkspaceViewModel Ssh { get; }
 
     private LocalSite? _pendingSilentShareSite;
+    private bool _pendingOpenPhpMyAdmin;
+    private string? _pendingPhpMyAdminDbName;
 
     // MariaDB Database Manager
     [ObservableProperty] private bool _isMariaDbInstalled;
@@ -292,6 +295,17 @@ public sealed partial class MainViewModel : ObservableObject
         if (package.Id.Equals("mariadb", StringComparison.OrdinalIgnoreCase))
             _ = RefreshDatabasesAsync();
 
+        if (_pendingOpenPhpMyAdmin &&
+            (package.Id.Equals("phpmyadmin", StringComparison.OrdinalIgnoreCase) ||
+             package.Id.StartsWith("php", StringComparison.OrdinalIgnoreCase)))
+        {
+            string? targetDb = _pendingPhpMyAdminDbName;
+            _pendingOpenPhpMyAdmin = false;
+            _pendingPhpMyAdminDbName = null;
+            _ = OpenPhpMyAdminByNameAsync(targetDb);
+            return;
+        }
+
         ActiveCatalogTab = "Installed";
         StatusBanner = $"Installed {package.Name} v{package.Version} → {installedPath}";
     }
@@ -372,6 +386,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Ssh.Dispose();
         Ide.Dispose();
+        _phpMyAdminService.Dispose();
         _tunnelService.Stop();
         _processManager.StopAll();
         _localSiteHost.StopAll();
@@ -640,6 +655,49 @@ public sealed partial class MainViewModel : ObservableObject
         await RefreshDatabasesAsync();
     }
 
+    [RelayCommand]
+    private Task OpenPhpMyAdminAsync(MariaDatabaseInfo? db) => OpenPhpMyAdminByNameAsync(db?.Name);
+
+    private async Task OpenPhpMyAdminByNameAsync(string? dbName)
+    {
+        // Auto-start MariaDB if installed but currently stopped
+        if (IsMariaDbInstalled && !IsMariaDbRunning)
+            await StartMariaDbAsync();
+
+        StatusBanner = "Starting phpMyAdmin...";
+        var (ok, urlOrError, missingPkgId) = await _phpMyAdminService.EnsureRunningAsync(
+            PackagesDirectory,
+            GetMariaDbPort(),
+            dbName);
+
+        if (!ok && !string.IsNullOrEmpty(missingPkgId))
+        {
+            var pkg = _allCatalogPackages.FirstOrDefault(p => p.Id.Equals(missingPkgId, StringComparison.OrdinalIgnoreCase));
+            if (pkg is not null)
+            {
+                _pendingOpenPhpMyAdmin = true;
+                _pendingPhpMyAdminDbName = dbName;
+                StatusBanner = $"Installing {pkg.Name} to open phpMyAdmin...";
+                DownloadCatalogPackage(pkg);
+                return;
+            }
+        }
+
+        if (!ok)
+        {
+            StatusBanner = urlOrError;
+            return;
+        }
+
+        BrowserUrl = urlOrError;
+        ActiveSection = "Browser";
+        NavigateBrowserRequested?.Invoke(BrowserUrl);
+        await RefreshPortsAsync();
+        StatusBanner = string.IsNullOrWhiteSpace(dbName)
+            ? $"Opened phpMyAdmin in BlackBoard Browser ({urlOrError})."
+            : $"Opened phpMyAdmin for '{dbName}' in BlackBoard Browser.";
+    }
+
     private async Task LoadSelectedDatabaseTablesAsync()
     {
         SelectedDatabaseTables.Clear();
@@ -890,6 +948,8 @@ public sealed partial class MainViewModel : ObservableObject
         string q = SearchQuery.Trim();
         int selfPid = Environment.ProcessId;
         var managedPids = _processManager.GetManagedPids();
+        if (_phpMyAdminService.RunningPid is int pmaPid)
+            managedPids.Add(pmaPid);
 
         foreach (var p in _allPorts)
             p.IsBlackBoard = p.Pid == selfPid || managedPids.Contains(p.Pid);

@@ -92,6 +92,19 @@ jobs:
           except Exception as e:
               print(f"Skipping Node.js update: {e}")
 
+          # 4. Update phpMyAdmin directly from phpmyadmin.net version.json
+          try:
+              pma = fetch_json("https://www.phpmyadmin.net/home_page/version.json")
+              ver = pma.get("version")
+              if ver:
+                  for pkg in catalog["packages"]:
+                      if pkg["id"] == "phpmyadmin":
+                          pkg["version"] = ver
+                          pkg["downloadUrl"] = f"https://files.phpmyadmin.net/phpMyAdmin/{ver}/phpMyAdmin-{ver}-english.zip"
+                          pkg["executableRelativePath"] = f"phpMyAdmin-{ver}-english/index.php"
+          except Exception as e:
+              print(f"Skipping phpMyAdmin update: {e}")
+
           catalog["updatedAt"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           with open("docs/catalog.json", "w", encoding="utf-8") as f:
               json.dump(catalog, f, indent=2)
