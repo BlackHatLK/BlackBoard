@@ -1271,8 +1271,8 @@
                             <Border DockPanel.Dock="Top" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="6" Margin="0,0,0,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,6,0">
-                                        <Button Content="← Code" ToolTip="Return to Code Editor" Style="{StaticResource AccentButtonStyle}" Command="{Binding OpenCodeExplorerCommand}" Margin="0,0,6,0" />
-                                        <Button Content="←" ToolTip="Browser Back" Style="{StaticResource SubtleButtonStyle}" Click="BrowserBack_Click" Margin="0,0,4,0" />
+                                        <Button Content="← Back" ToolTip="{Binding BrowserBackTooltip}" Style="{StaticResource AccentButtonStyle}" Command="{Binding NavigateBackFromBrowserCommand}" Margin="0,0,6,0" />
+                                        <Button Content="←" ToolTip="Browser Page Back" Style="{StaticResource SubtleButtonStyle}" Click="BrowserBack_Click" Margin="0,0,4,0" />
                                         <Button Content="↻" ToolTip="Reload Page" Style="{StaticResource SubtleButtonStyle}" Click="BrowserReload_Click" />
                                     </StackPanel>
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">

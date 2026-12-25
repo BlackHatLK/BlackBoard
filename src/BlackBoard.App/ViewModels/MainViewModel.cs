@@ -71,6 +71,9 @@ public sealed partial class MainViewModel : ObservableObject
     private LocalSite? _pendingSilentShareSite;
     private bool _pendingOpenPhpMyAdmin;
     private string? _pendingPhpMyAdminDbName;
+    private string _lastNonBrowserSection = "Dashboard";
+    private string _lastNonBrowserSidebarMode = "Dashboard";
+    [ObservableProperty] private string _browserBackTooltip = "Back to Dashboard";
 
     // MariaDB Database Manager
     [ObservableProperty] private bool _isMariaDbInstalled;
@@ -204,6 +207,16 @@ public sealed partial class MainViewModel : ObservableObject
         _ = RefreshDatabasesAsync();
     }
 
+    partial void OnActiveSectionChanging(string? oldValue, string newValue)
+    {
+        if (newValue == "Browser" && !string.IsNullOrWhiteSpace(oldValue) && oldValue != "Browser")
+        {
+            _lastNonBrowserSection = oldValue;
+            _lastNonBrowserSidebarMode = ActiveSidebarMode;
+            BrowserBackTooltip = $"Back to {oldValue}";
+        }
+    }
+
     partial void OnSelectedDatabaseChanged(MariaDatabaseInfo? value)
     {
         _ = LoadSelectedDatabaseTablesAsync();
@@ -221,6 +234,22 @@ public sealed partial class MainViewModel : ObservableObject
         ActiveSection = section;
         ActiveSidebarMode = section == "Code" ? "Explorer" : "Dashboard";
         if (section == "Code")
+            Ide.EnsureSiteLoaded();
+    }
+
+    [RelayCommand]
+    private void NavigateBackFromBrowser()
+    {
+        string targetSection = string.IsNullOrWhiteSpace(_lastNonBrowserSection) || _lastNonBrowserSection == "Browser"
+            ? "Dashboard"
+            : _lastNonBrowserSection;
+
+        ActiveSidebarMode = targetSection == "Code"
+            ? "Explorer"
+            : (string.IsNullOrWhiteSpace(_lastNonBrowserSidebarMode) ? "Dashboard" : _lastNonBrowserSidebarMode);
+        ActiveSection = targetSection;
+
+        if (targetSection == "Code")
             Ide.EnsureSiteLoaded();
     }
 
