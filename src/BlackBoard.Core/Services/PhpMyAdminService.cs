@@ -82,10 +82,19 @@ public sealed class PhpMyAdminService : IDisposable
             if (!IsRunning)
             {
                 string phpDir = Path.GetDirectoryName(phpExe) ?? pmaRoot;
+                string tmpDir = Path.Combine(pmaRoot, "tmp");
+                Directory.CreateDirectory(tmpDir);
+
                 var psi = new ProcessStartInfo
                 {
                     FileName = phpExe,
-                    Arguments = $"-c \"{Path.Combine(phpDir, "php.ini")}\" -S 127.0.0.1:{Port} -t \"{pmaRoot}\"",
+                    Arguments = $"-c \"{Path.Combine(phpDir, "php.ini")}\" " +
+                                "-d display_errors=Off " +
+                                "-d display_startup_errors=Off " +
+                                "-d \"error_reporting=E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED & ~E_NOTICE & ~E_WARNING\" " +
+                                "-d output_buffering=4096 " +
+                                $"-d \"session.save_path={tmpDir}\" " +
+                                $"-S 127.0.0.1:{Port} -t \"{pmaRoot}\"",
                     WorkingDirectory = pmaRoot,
                     UseShellExecute = false,
                     CreateNoWindow = true,
