@@ -21,8 +21,8 @@ public partial class App : Application
         var splash = new SplashWindow();
         splash.Show();
 
-        splash.UpdateStatus("Loading ElevantTech BlackBoard...", 20);
-        await Task.Delay(180);
+        splash.UpdateStatus("Loading ElevantTech BlackBoard...", 18);
+        await Task.Delay(150);
 
         var portScanner = new PortScanner();
         var catalogService = new PackageCatalogService();
@@ -32,13 +32,23 @@ public partial class App : Application
         var localSiteHost = new LocalSiteHostService();
         var tunnelService = new CloudflareTunnelService();
 
-        splash.UpdateStatus("Scanning active Windows ports...", 50);
-        var initialPorts = await Task.Run(() => portScanner.GetListeningPorts());
-
-        splash.UpdateStatus("Syncing package catalog...", 80);
+        splash.UpdateStatus("Syncing package catalog...", 45);
         var (manifest, _, catalogMsg) = await catalogService.LoadCatalogAsync(settings.CatalogUrl, settings.PackagesDirectory);
 
-        splash.UpdateStatus("Preparing IDE workspace...", 95);
+        splash.UpdateStatus("Starting required servers & local site router...", 72);
+        int autoStarted = await Task.Run(() =>
+        {
+            localSiteHost.SyncAndStart(settings.Sites, settings.PackagesDirectory);
+            return processManager.AutoStartRequiredServers(manifest.Packages, settings.Sites);
+        });
+
+        splash.UpdateStatus("Scanning active BlackBoard ports...", 90);
+        var initialPorts = await Task.Run(() => portScanner.GetListeningPorts());
+
+        string startupMsg = autoStarted > 0
+            ? $"{catalogMsg} Auto-started {autoStarted} required server(s)."
+            : catalogMsg;
+
         var viewModel = new MainViewModel(
             settingsService,
             portScanner,
@@ -51,7 +61,7 @@ public partial class App : Application
             settings,
             initialPorts,
             manifest,
-            catalogMsg);
+            startupMsg);
 
         var mainWindow = new MainWindow(viewModel);
         MainWindow = mainWindow;

@@ -68,13 +68,19 @@ public sealed class CatalogPackage
     public int RunningPid { get; set; }
 
     [JsonIgnore]
+    public bool IsBackgroundService => Id.ToLowerInvariant() is
+        "mariadb" or "redis" or "mailpit" or "smtp4dev" or "mailhog" or "meilisearch" or "minio" or "pocketbase";
+
+    [JsonIgnore]
     public bool HasUpdate => IsInstalled &&
                              !string.IsNullOrWhiteSpace(InstalledVersion) &&
                              !string.Equals(InstalledVersion, Version, StringComparison.OrdinalIgnoreCase) &&
                              !string.Equals(Version, "latest", StringComparison.OrdinalIgnoreCase);
 
     [JsonIgnore]
-    public string RunStateLabel => IsRunning ? $"Running (PID {RunningPid})" : "Stopped";
+    public string RunStateLabel => !IsBackgroundService
+        ? "On-Demand (Ready)"
+        : (IsRunning ? $"Auto-Running (PID {RunningPid})" : "Stopped");
 
     [JsonIgnore]
     public string StartStopButtonText => IsRunning ? "■ Stop" : "▶ Start";

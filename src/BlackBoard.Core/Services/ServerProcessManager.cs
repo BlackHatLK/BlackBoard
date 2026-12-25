@@ -8,6 +8,32 @@ public sealed class ServerProcessManager
 {
     private readonly ConcurrentDictionary<string, Process> _running = new(StringComparer.OrdinalIgnoreCase);
 
+    public int AutoStartRequiredServers(IEnumerable<CatalogPackage> packages, IEnumerable<LocalSite> sites)
+    {
+        var requiredDbs = sites
+            .Select(s => s.Database.ToLowerInvariant())
+            .Where(d => !string.IsNullOrWhiteSpace(d) && d != "none")
+            .ToHashSet();
+
+        int started = 0;
+        foreach (var pkg in packages.Where(p => p.IsInstalled && p.IsBackgroundService))
+        {
+            bool neededBySite = requiredDbs.Any(db =>
+                pkg.Id.Contains(db, StringComparison.OrdinalIgnoreCase) ||
+                pkg.Name.Contains(db, StringComparison.OrdinalIgnoreCase));
+
+            // Auto-start databases needed by sites and local mail servers automatically
+            bool isMail = pkg.Category.Contains("Mail", StringComparison.OrdinalIgnoreCase);
+            if ((neededBySite || isMail) && !IsRunning(pkg.Id, out _))
+            {
+                var (ok, _) = Start(pkg);
+                if (ok) started++;
+            }
+        }
+
+        return started;
+    }
+
     public HashSet<int> GetManagedPids()
     {
         var pids = new HashSet<int>();

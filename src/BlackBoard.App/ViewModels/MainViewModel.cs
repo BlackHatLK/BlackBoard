@@ -24,7 +24,8 @@ public sealed partial class MainViewModel : ObservableObject
     private List<PortInfo> _allPorts;
     private List<CatalogPackage> _allCatalogPackages = [];
 
-    [ObservableProperty] private string _activeSection = "Servers";
+    [ObservableProperty] private string _activeSection = "Dashboard";
+    [ObservableProperty] private string _activeSidebarMode = "Dashboard";
     [ObservableProperty] private string _activeCatalogTab = "Available";
     [ObservableProperty] private string _activeSettingsTab = "Appearance";
     [ObservableProperty] private string _searchQuery = string.Empty;
@@ -57,7 +58,18 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _newSitePort = 80;
     [ObservableProperty] private bool _newSiteSsl = true;
 
+    // VS Code-style Site Code Explorer & Editor
+    [ObservableProperty] private LocalSite? _selectedCodeSite;
+    [ObservableProperty] private string _openFilePath = string.Empty;
+    [ObservableProperty] private string _openFileName = "No file selected";
+    [ObservableProperty] private string _editorContent = string.Empty;
+    [ObservableProperty] private string _editorLineNumbers = "1";
+    [ObservableProperty] private bool _isEditorDirty;
+    [ObservableProperty] private string _newCodeFileName = string.Empty;
+    private bool _isLoadingEditorFile;
+
     public ObservableCollection<PortInfo> Ports { get; } = [];
+    public ObservableCollection<FileTreeNode> SiteFileTree { get; } = [];
     public ObservableCollection<CatalogPackage> InstalledPackages { get; } = [];
     public ObservableCollection<CatalogPackage> AvailablePackages { get; } = [];
     public ObservableCollection<CatalogPackage> UpdatePackages { get; } = [];
@@ -114,6 +126,7 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var s in settings.Servers) Servers.Add(s);
         foreach (var site in settings.Sites) Sites.Add(site);
         SelectedShareSite = Sites.FirstOrDefault();
+        SelectedCodeSite = Sites.FirstOrDefault();
 
         _tunnelService.PublicUrlReady += url =>
             Application.Current?.Dispatcher.Invoke(() =>
@@ -144,9 +157,17 @@ public sealed partial class MainViewModel : ObservableObject
         LoadManifestIntoCollections(initialManifest);
         RefreshCloudflaredStatus();
         ActiveCatalogTab = InstalledCount > 0 ? "Installed" : "Available";
-        _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
-        _allPorts = _portScanner.GetListeningPorts();
         ApplyPortFilter();
+        LoadCodeSiteTree();
+    }
+
+    partial void OnSelectedCodeSiteChanged(LocalSite? value) => LoadCodeSiteTree();
+
+    partial void OnEditorContentChanged(string value)
+    {
+        UpdateEditorLineNumbers(value);
+        if (!_isLoadingEditorFile && !string.IsNullOrEmpty(OpenFilePath))
+            IsEditorDirty = true;
     }
 
     partial void OnSearchQueryChanged(string value)
@@ -156,7 +177,154 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void SelectSection(string section) => ActiveSection = section;
+    private void SelectSection(string section)
+    {
+        ActiveSection = section;
+        ActiveSidebarMode = section == "Code" ? "Explorer" : "Dashboard";
+    }
+
+    [RelayCommand]
+    private void OpenCodeExplorer()
+    {
+        ActiveSidebarMode = "Explorer";
+        ActiveSection = "Code";
+        if (SelectedCodeSite is null)
+            SelectedCodeSite = Sites.FirstOrDefault();
+        LoadCodeSiteTree();
+    }
+
+    [RelayCommand]
+    private void OpenSiteInCodeEditor(LocalSite? site)
+    {
+        if (site is not null)
+            SelectedCodeSite = site;
+        ActiveSidebarMode = "Explorer";
+        ActiveSection = "Code";
+        LoadCodeSiteTree();
+    }
+
+    [RelayCommand]
+    private void RefreshCodeTree() => LoadCodeSiteTree();
+
+    [RelayCommand]
+    private void OpenCodeFile(FileTreeNode? node)
+    {
+        if (node is null || node.IsDirectory || !File.Exists(node.FullPath)) return;
+        LoadFileIntoEditor(node.FullPath);
+    }
+
+    [RelayCommand]
+    private void SaveOpenFile()
+    {
+        if (string.IsNullOrWhiteSpace(OpenFilePath)) return;
+        try
+        {
+            File.WriteAllText(OpenFilePath, EditorContent);
+            IsEditorDirty = false;
+            StatusBanner = $"Saved {OpenFileName} ({OpenFilePath}).";
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Failed to save {OpenFileName}: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void CreateNewCodeFile()
+    {
+        if (SelectedCodeSite is null) return;
+        string name = NewCodeFileName.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusBanner = "Enter a filename (e.g. style.css or about.php).";
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(SelectedCodeSite.DocumentRoot);
+            string target = Path.Combine(SelectedCodeSite.DocumentRoot, name);
+            if (!File.Exists(target))
+                File.WriteAllText(target, string.Empty);
+
+            NewCodeFileName = string.Empty;
+            LoadCodeSiteTree();
+            LoadFileIntoEditor(target);
+            StatusBanner = $"Created {name} in {SelectedCodeSite.Domain}.";
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Could not create file: {ex.Message}";
+        }
+    }
+
+    private void LoadCodeSiteTree()
+    {
+        SiteFileTree.Clear();
+        if (SelectedCodeSite is null) return;
+
+        try { SiteScaffoldService.EnsureStarterPage(SelectedCodeSite); } catch { }
+
+        var nodes = WorkspaceFileService.LoadTree(SelectedCodeSite.DocumentRoot);
+        foreach (var n in nodes) SiteFileTree.Add(n);
+
+        // Auto-open index.php or index.html if nothing from this site is open yet
+        if (string.IsNullOrEmpty(OpenFilePath) ||
+            !OpenFilePath.StartsWith(SelectedCodeSite.DocumentRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            var defaultFile = nodes.FirstOrDefault(n => !n.IsDirectory &&
+                (n.Name.Equals("index.php", StringComparison.OrdinalIgnoreCase) ||
+                 n.Name.Equals("index.html", StringComparison.OrdinalIgnoreCase)))
+                ?? nodes.FirstOrDefault(n => !n.IsDirectory);
+
+            if (defaultFile is not null)
+                LoadFileIntoEditor(defaultFile.FullPath);
+            else
+            {
+                OpenFilePath = string.Empty;
+                OpenFileName = "No file selected";
+                _isLoadingEditorFile = true;
+                EditorContent = string.Empty;
+                _isLoadingEditorFile = false;
+                IsEditorDirty = false;
+            }
+        }
+    }
+
+    private void LoadFileIntoEditor(string fullPath)
+    {
+        try
+        {
+            var info = new FileInfo(fullPath);
+            if (info.Length > 1024 * 1024)
+            {
+                StatusBanner = $"File {info.Name} is too large to edit in-app (>1 MB).";
+                return;
+            }
+
+            _isLoadingEditorFile = true;
+            OpenFilePath = fullPath;
+            OpenFileName = info.Name;
+            EditorContent = File.ReadAllText(fullPath);
+            IsEditorDirty = false;
+            _isLoadingEditorFile = false;
+            StatusBanner = $"Editing {info.Name}";
+        }
+        catch (Exception ex)
+        {
+            _isLoadingEditorFile = false;
+            StatusBanner = $"Could not open file: {ex.Message}";
+        }
+    }
+
+    private void UpdateEditorLineNumbers(string text)
+    {
+        int lines = 1;
+        for (int i = 0; i < text.Length; i++)
+            if (text[i] == '\n') lines++;
+
+        EditorLineNumbers = string.Join(Environment.NewLine, Enumerable.Range(1, Math.Max(1, lines)));
+    }
 
     [RelayCommand]
     private void SelectCatalogTab(string tab)
@@ -198,6 +366,7 @@ public sealed partial class MainViewModel : ObservableObject
     public void NotifyPackageInstalled(CatalogPackage package, string installedPath)
     {
         PackageCatalogService.MarkInstalledPackages(_allCatalogPackages, PackagesDirectory);
+        _processManager.AutoStartRequiredServers(_allCatalogPackages, Sites);
         RebuildCatalogTabs();
         RefreshCloudflaredStatus();
         ActiveCatalogTab = "Installed";

@@ -90,6 +90,10 @@
                                 <MenuItem Header="Options &amp; Appearance..." Command="{Binding SelectSectionCommand}" CommandParameter="Settings" />
                             </MenuItem>
                             <MenuItem Header="_View" Style="{StaticResource IdeMenuItemStyle}">
+                                <MenuItem Header="Dashboard" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard" />
+                                <MenuItem Header="Code Explorer &amp; IDE" Command="{Binding OpenCodeExplorerCommand}" />
+                                <MenuItem Header="In-App Browser + DevTools" Command="{Binding SelectSectionCommand}" CommandParameter="Browser" />
+                                <Separator />
                                 <MenuItem Header="Toggle Day / Night Theme" Command="{Binding ToggleThemeCommand}" />
                                 <MenuItem Header="Open Browser DevTools (F12)" Click="OpenDevTools_Click" />
                             </MenuItem>
@@ -146,127 +150,370 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 1. Far-Left Activity Rail -->
+                <!-- 1. Streamlined Far-Left Activity Rail (Dashboard, Code Explorer, Browser) -->
                 <Border Grid.Column="0"
                         Background="{DynamicResource TopBarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,1,0"
                         Padding="4,8">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center">
-                            <Button Content="📦" ToolTip="Servers &amp; Auto-Download Catalog" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Servers" />
-                            <Button Content="⚡" ToolTip="Live Ports &amp; Processes" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Ports" />
-                            <Button Content="🌐" ToolTip="Local Sites &amp; SSL" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Sites" />
-                            <Button Content="🖥" ToolTip="In-App Browser + DevTools" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser" />
-                            <Button Content="🚀" ToolTip="SSH / FTP Deploy &amp; Customer Share" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Deploy" />
-                            <Button Content="🧩" ToolTip="Addon Market" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Market" />
-                        </StackPanel>
-
-                        <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Center">
-                            <Button Content="⚙" ToolTip="Settings &amp; Appearance" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Settings" />
-                        </StackPanel>
-                    </DockPanel>
+                    <StackPanel HorizontalAlignment="Center">
+                        <Button Content="⊞" ToolTip="Main Dashboard (Sites, Servers &amp; Ports)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard" />
+                        <Button Content="📁" ToolTip="Code Explorer &amp; IDE Editor" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding OpenCodeExplorerCommand}" />
+                        <Button Content="🌐" ToolTip="In-App Browser + DevTools (F12)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser" />
+                    </StackPanel>
                 </Border>
 
-                <!-- 2. Workspace Explorer Panel -->
+                <!-- 2. Workspace Sidebar (Switches between Dashboard Nav & VS Code Site File Explorer) -->
                 <Border Grid.Column="1"
                         Background="{DynamicResource SidebarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,1,0"
                         Padding="10,10">
-                    <DockPanel>
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                            <TextBlock Text="EXPLORER" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
-                            <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="+ Site" Style="{StaticResource AccentButtonStyle}" Padding="7,3" FontSize="11" Command="{Binding OpenAddSiteDialogCommand}" />
+                    <Grid>
+                        <!-- MODE A: DASHBOARD EXPLORER -->
+                        <DockPanel>
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveSidebarMode}" Value="Dashboard">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DockPanel.Style>
+
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <TextBlock Text="WORKSPACE" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="+ Site" Style="{StaticResource AccentButtonStyle}" Padding="7,3" FontSize="11" Command="{Binding OpenAddSiteDialogCommand}" />
+                            </DockPanel>
+
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel>
+                                    <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard">
+                                        <TextBlock Text="⊞  Dashboard" FontWeight="SemiBold" />
+                                    </Button>
+
+                                    <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Sites">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="📁" Foreground="#A855F7" FontSize="11.5" Margin="0,0,7,0" />
+                                            <TextBlock Text="Local Sites" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <ItemsControl ItemsSource="{Binding Sites}" Margin="16,2,0,8">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Style="{StaticResource SidebarNavButtonStyle}"
+                                                        Padding="6,4"
+                                                        Command="{Binding DataContext.OpenSiteInCodeEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,7,0" />
+                                                        <TextBlock Text="{Binding Domain}" FontSize="11.5" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <TextBlock Text="SERVERS &amp; PORTS" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="6,6,0,4" />
+
+                                    <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Installed">
+                                        <DockPanel Width="168">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="📁" Foreground="#F59E0B" FontSize="11.5" Margin="0,0,7,0" />
+                                                <TextBlock Text="Installed Servers" />
+                                            </StackPanel>
+                                            <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding InstalledCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Available">
+                                        <DockPanel Width="168">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="↓" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11.5" Margin="3,0,9,0" />
+                                                <TextBlock Text="Available Catalog" />
+                                            </StackPanel>
+                                            <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding AvailableCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Updates">
+                                        <DockPanel Width="168">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="↑" Foreground="{DynamicResource WarningBrush}" FontWeight="Bold" FontSize="11.5" Margin="3,0,9,0" />
+                                                <TextBlock Text="Server Updates" />
+                                            </StackPanel>
+                                            <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding UpdateCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        </DockPanel>
+                                    </Button>
+
+                                    <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Ports">
+                                        <DockPanel Width="168">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" Margin="2,0,8,0" />
+                                                <TextBlock Text="Live Ports" />
+                                            </StackPanel>
+                                            <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding ActivePortCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        </DockPanel>
+                                    </Button>
+                                </StackPanel>
+                            </ScrollViewer>
                         </DockPanel>
 
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Installed">
-                                    <DockPanel Width="168">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="📁" Foreground="#F59E0B" FontSize="11.5" Margin="0,0,7,0" />
-                                            <TextBlock Text="Installed Servers" />
-                                        </StackPanel>
-                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding InstalledCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                    </DockPanel>
-                                </Button>
+                        <!-- MODE B: VS CODE-STYLE SITE CODE EXPLORER -->
+                        <DockPanel>
+                            <DockPanel.Style>
+                                <Style TargetType="DockPanel">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveSidebarMode}" Value="Explorer">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DockPanel.Style>
 
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Available">
-                                    <DockPanel Width="168">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="↓" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11.5" Margin="3,0,9,0" />
-                                            <TextBlock Text="Available Catalog" />
-                                        </StackPanel>
-                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding AvailableCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                    </DockPanel>
-                                </Button>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <DockPanel Margin="0,0,0,6">
+                                    <TextBlock Text="CODE EXPLORER" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="↻" ToolTip="Refresh File Tree" Style="{StaticResource SubtleButtonStyle}" Padding="6,2" Command="{Binding RefreshCodeTreeCommand}" />
+                                </DockPanel>
 
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Updates">
-                                    <DockPanel Width="168">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="↑" Foreground="{DynamicResource WarningBrush}" FontWeight="Bold" FontSize="11.5" Margin="3,0,9,0" />
-                                            <TextBlock Text="Server Updates" />
-                                        </StackPanel>
-                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding UpdateCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                    </DockPanel>
-                                </Button>
+                                <!-- Top Site Selector Dropdown -->
+                                <ComboBox ItemsSource="{Binding Sites}"
+                                          SelectedItem="{Binding SelectedCodeSite}"
+                                          DisplayMemberPath="Domain"
+                                          Style="{StaticResource ModernComboBoxStyle}"
+                                          Margin="0,0,0,6" />
 
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Ports">
-                                    <DockPanel Width="168">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" Margin="2,0,8,0" />
-                                            <TextBlock Text="Live Ports" />
-                                        </StackPanel>
-                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding ActivePortCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                    </DockPanel>
-                                </Button>
-
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Sites">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="📁" Foreground="#A855F7" FontSize="11.5" Margin="0,0,7,0" />
-                                        <TextBlock Text="Local Sites" />
-                                    </StackPanel>
-                                </Button>
-
-                                <!-- Quick Local Sites Tree -->
-                                <ItemsControl ItemsSource="{Binding Sites}" Margin="16,2,0,8">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Style="{StaticResource SidebarNavButtonStyle}"
-                                                    Padding="6,4"
-                                                    Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,7,0" />
-                                                    <TextBlock Text="{Binding Domain}" FontSize="11.5" />
-                                                </StackPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <TextBlock Text="DEPLOY &amp; EXTEND" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="6,8,0,4" />
-
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser">
-                                    <TextBlock Text="🌐  Browser + DevTools" />
-                                </Button>
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Deploy">
-                                    <TextBlock Text="🚀  SSH / FTP &amp; Share" />
-                                </Button>
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Market">
-                                    <TextBlock Text="🧩  Addon Market" />
-                                </Button>
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Settings">
-                                    <TextBlock Text="⚙  Settings" />
-                                </Button>
+                                <!-- Quick New File Bar -->
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0"
+                                             Text="{Binding NewCodeFileName, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="New filename (e.g. style.css)"
+                                             Style="{StaticResource ModernTextBoxStyle}"
+                                             Margin="0,0,4,0" />
+                                    <Button Grid.Column="1" Content="+" ToolTip="Create File" Style="{StaticResource AccentButtonStyle}" Padding="8,4" Command="{Binding CreateNewCodeFileCommand}" />
+                                </Grid>
                             </StackPanel>
-                        </ScrollViewer>
-                    </DockPanel>
+
+                            <!-- File Tree -->
+                            <TreeView ItemsSource="{Binding SiteFileTree}"
+                                      Background="Transparent"
+                                      BorderThickness="0"
+                                      SelectedItemChanged="FileTree_SelectedItemChanged">
+                                <TreeView.ItemContainerStyle>
+                                    <Style TargetType="TreeViewItem">
+                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                        <Setter Property="FontSize" Value="12" />
+                                        <Setter Property="Padding" Value="3,2" />
+                                        <Setter Property="IsExpanded" Value="True" />
+                                    </Style>
+                                </TreeView.ItemContainerStyle>
+                                <TreeView.ItemTemplate>
+                                    <HierarchicalDataTemplate ItemsSource="{Binding Children}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,1">
+                                            <TextBlock Text="{Binding Icon}" FontSize="11.5" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </StackPanel>
+                                    </HierarchicalDataTemplate>
+                                </TreeView.ItemTemplate>
+                            </TreeView>
+                        </DockPanel>
+                    </Grid>
                 </Border>
 
                 <!-- 3. Main Document / Workspace Panel -->
                 <Grid Grid.Column="2" Margin="16,12,16,12">
+
+                    <!-- VIEW 0: MAIN DASHBOARD (SITES, AUTO-MANAGED SERVERS & PORTS) -->
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActiveSection}" Value="Dashboard">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <StackPanel>
+                                        <TextBlock Text="BlackBoard Dashboard" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="Required background servers start automatically on launch. On-demand runtimes (PHP, Node, tools) are always ready." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Button Content="+ New Local Site" Style="{StaticResource AccentButtonStyle}" Command="{Binding OpenAddSiteDialogCommand}" Margin="0,0,6,0" />
+                                        <Button Content="📁 Open Code IDE" Style="{StaticResource SubtleButtonStyle}" Command="{Binding OpenCodeExplorerCommand}" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <!-- 4 Compact Summary KPI Cards -->
+                                <UniformGrid Columns="4" Margin="0,0,0,14">
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="12" Margin="0,0,8,0">
+                                        <StackPanel>
+                                            <TextBlock Text="LOCAL SITES" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding Sites.Count}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,3,0,2" />
+                                            <Button Content="Manage Sites →" HorizontalAlignment="Left" Style="{StaticResource SidebarNavButtonStyle}" Padding="0,2" FontSize="11" Command="{Binding SelectSectionCommand}" CommandParameter="Sites" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="12" Margin="0,0,8,0">
+                                        <StackPanel>
+                                            <TextBlock Text="INSTALLED SERVERS" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding InstalledCount}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource SuccessBrush}" Margin="0,3,0,2" />
+                                            <Button Content="Server Catalog →" HorizontalAlignment="Left" Style="{StaticResource SidebarNavButtonStyle}" Padding="0,2" FontSize="11" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Installed" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="12" Margin="0,0,8,0">
+                                        <StackPanel>
+                                            <TextBlock Text="ACTIVE PORTS" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="{Binding ActivePortCount}" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,2" />
+                                            <Button Content="Live Ports →" HorizontalAlignment="Left" Style="{StaticResource SidebarNavButtonStyle}" Padding="0,2" FontSize="11" Command="{Binding SelectSectionCommand}" CommandParameter="Ports" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="12">
+                                        <StackPanel>
+                                            <TextBlock Text="CUSTOMER SHARE" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="Cloudflare" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,6,0,4" />
+                                            <Button Content="Open Live Share →" HorizontalAlignment="Left" Style="{StaticResource SidebarNavButtonStyle}" Padding="0,2" FontSize="11" Command="{Binding SelectSectionCommand}" CommandParameter="Deploy" />
+                                        </StackPanel>
+                                    </Border>
+                                </UniformGrid>
+
+                                <!-- Local Sites Quick List -->
+                                <TextBlock Text="LOCAL WEBSITES" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6" />
+                                <ItemsControl ItemsSource="{Binding Sites}" Margin="0,0,0,14">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,5">
+                                                <DockPanel>
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="Code" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteInCodeEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                        <Button Content="Preview" Style="{StaticResource AccentButtonStyle}" Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                        <Button Content="Share" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteLiveShareCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                    <StackPanel VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Domain}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                            <TextBlock Text="{Binding Runtime, StringFormat='  •  {0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+                                                            <TextBlock Text="{Binding Database, StringFormat='  •  {0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" />
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding DocumentRoot}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Auto-Managed Installed Servers -->
+                                <TextBlock Text="INSTALLED SERVERS &amp; RUNTIMES" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6" />
+                                <ItemsControl ItemsSource="{Binding InstalledPackages}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="11,7" Margin="0,0,0,5">
+                                                <DockPanel>
+                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource SuccessBgBrush}" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding RunStateLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                    </Border>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                        <TextBlock Text="{Binding InstalledVersion, StringFormat='  v{0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- VIEW 8: VS CODE-STYLE BUILT-IN IDE CODE EDITOR -->
+                    <Grid>
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActiveSection}" Value="Code">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+
+                        <DockPanel>
+                            <!-- Editor Tab & Action Bar -->
+                            <Border DockPanel.Dock="Top" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6" Margin="0,0,0,8">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="💾 Save (Ctrl+S)" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveOpenFileCommand}" Margin="0,0,6,0" />
+                                        <Button Content="🌐 Preview Site" Style="{StaticResource SubtleButtonStyle}" Command="{Binding OpenSiteInBrowserCommand}" CommandParameter="{Binding SelectedCodeSite}" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding OpenFileName}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text=" ●" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsEditorDirty}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding OpenFilePath, StringFormat='   {0}'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Code Editor Surface with Line-Number Gutter -->
+                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" ClipToBounds="True">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="46" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0" Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,1,0" Padding="6,10">
+                                            <TextBlock Text="{Binding EditorLineNumbers}"
+                                                       FontFamily="Consolas"
+                                                       FontSize="12.5"
+                                                       LineHeight="19"
+                                                       TextAlignment="Right"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                        </Border>
+
+                                        <TextBox Grid.Column="1"
+                                                 Text="{Binding EditorContent, UpdateSourceTrigger=PropertyChanged}"
+                                                 FontFamily="Consolas"
+                                                 FontSize="12.5"
+                                                 AcceptsReturn="True"
+                                                 AcceptsTab="True"
+                                                 Background="Transparent"
+                                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                                 CaretBrush="{DynamicResource AccentBrush}"
+                                                 BorderThickness="0"
+                                                 Padding="12,10"
+                                                 TextWrapping="NoWrap" />
+                                    </Grid>
+                                </ScrollViewer>
+                            </Border>
+                        </DockPanel>
+                    </Grid>
 
                     <!-- VIEW 1: SERVERS CATALOG (INSTALLED / AVAILABLE / UPDATES) -->
                     <Grid>
@@ -374,9 +621,20 @@
                                                             </StackPanel>
 
                                                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                                                                <Button Content="{Binding StartStopButtonText}" Style="{StaticResource AccentButtonStyle}"
+                                                                <Button Content="{Binding StartStopButtonText}"
                                                                         Command="{Binding DataContext.ToggleServerRunCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                        CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                                        CommandParameter="{Binding}" Margin="0,0,5,0">
+                                                                    <Button.Style>
+                                                                        <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsBackgroundService}" Value="True">
+                                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Button.Style>
+                                                                </Button>
                                                                 <Button Content="Config" Style="{StaticResource SubtleButtonStyle}"
                                                                         Command="{Binding DataContext.OpenServerConfigCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                         CommandParameter="{Binding}" Margin="0,0,5,0" />

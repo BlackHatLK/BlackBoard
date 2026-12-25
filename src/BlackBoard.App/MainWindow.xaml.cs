@@ -166,11 +166,22 @@ public partial class MainWindow : Window
             SearchBox.SelectAll();
             e.Handled = true;
         }
+        else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control && _viewModel.ActiveSection == "Code")
+        {
+            _viewModel.SaveOpenFileCommand.Execute(null);
+            e.Handled = true;
+        }
         else if (e.Key == Key.F12 && _viewModel.ActiveSection == "Browser" && _webViewInitialized)
         {
             PreviewWebView.CoreWebView2?.OpenDevToolsWindow();
             e.Handled = true;
         }
+    }
+
+    private void FileTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+    {
+        if (e.NewValue is FileTreeNode node && !node.IsDirectory)
+            _viewModel.OpenCodeFileCommand.Execute(node);
     }
 
     private void ImportPackage_Click(object sender, RoutedEventArgs e)
