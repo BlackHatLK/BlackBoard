@@ -1,0 +1,345 @@
+<UserControl x:Class="BlackBoard.App.Views.VsCodeEditorControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+             Background="{DynamicResource InputBgBrush}">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+
+        <Style x:Key="EditorActionIconStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- 1. VS CODE MULTI-TAB STRIP -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource TopBarBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Height="35">
+            <DockPanel>
+                <!-- Right-Side Editor Actions -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,8,0">
+                    <Button Content="↩" ToolTip="Undo (Ctrl+Z)" Style="{StaticResource EditorActionIconStyle}" Command="{Binding RunEditorActionCommand}" CommandParameter="undo" />
+                    <Button Content="↪" ToolTip="Redo (Ctrl+Y)" Style="{StaticResource EditorActionIconStyle}" Command="{Binding RunEditorActionCommand}" CommandParameter="redo" />
+                    <Button Content="Find" ToolTip="Find &amp; Replace (Ctrl+F / Ctrl+H)" Style="{StaticResource EditorActionIconStyle}" Command="{Binding RunEditorActionCommand}" CommandParameter="find" />
+                    <Button Content="Format" ToolTip="Format Document (Shift+Alt+F)" Style="{StaticResource EditorActionIconStyle}" Command="{Binding RunEditorActionCommand}" CommandParameter="format" />
+                    <Button Content="Terminal" ToolTip="Toggle Integrated Terminal (Ctrl+`)" Style="{StaticResource EditorActionIconStyle}" Command="{Binding ToggleTerminalCommand}" />
+                    <Button Content="Save" ToolTip="Save (Ctrl+S)" Style="{StaticResource AccentButtonStyle}" Padding="9,3" FontSize="11.5" Margin="4,0,4,0" Command="{Binding SaveActiveTabCommand}" />
+                    <Button Content="Preview" ToolTip="Preview Local Website" Style="{StaticResource SubtleButtonStyle}" Padding="8,3" FontSize="11.5" Command="{Binding PreviewCurrentSiteCommand}" />
+                </StackPanel>
+
+                <!-- Horizontal Open Tabs -->
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                    <ItemsControl ItemsSource="{Binding OpenTabs}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Cursor="Hand"
+                                        Padding="10,0,6,0"
+                                        BorderThickness="0,2,1,0"
+                                        MouseLeftButtonDown="Tab_MouseDown"
+                                        MouseDown="Tab_MiddleClick">
+                                    <Border.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Close" InputGestureText="Ctrl+W"
+                                                      Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                      CommandParameter="{Binding}" />
+                                            <MenuItem Header="Close Others"
+                                                      Command="{Binding DataContext.CloseOtherTabsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                      CommandParameter="{Binding}" />
+                                            <MenuItem Header="Close All"
+                                                      Command="{Binding DataContext.CloseAllTabsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                            <Separator />
+                                            <MenuItem Header="Save" InputGestureText="Ctrl+S"
+                                                      Command="{Binding DataContext.SaveActiveTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                            <MenuItem Header="Save All" InputGestureText="Ctrl+Shift+S"
+                                                      Command="{Binding DataContext.SaveAllTabsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                            <Separator />
+                                            <MenuItem Header="Copy Path"
+                                                      Command="{Binding DataContext.CopyPathCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                            <MenuItem Header="Reveal in File Explorer"
+                                                      Command="{Binding DataContext.RevealInFileExplorerCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        </ContextMenu>
+                                    </Border.ContextMenu>
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource TopBarBgBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+                                                </Trigger>
+                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="{Binding BadgeBgColor}" CornerRadius="3" MinWidth="22" Padding="3,0.5" Margin="0,0,6,0">
+                                            <TextBlock Text="{Binding BadgeText}" FontFamily="Consolas" FontSize="8" FontWeight="Bold" Foreground="{Binding BadgeColor}" HorizontalAlignment="Center" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text=" ●" FontSize="11" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="2,0,2,0"
+                                                   Visibility="{Binding IsDirty, Converter={StaticResource BoolToVis}}" />
+                                        <Button Content="✕"
+                                                FontSize="9.5"
+                                                Width="18" Height="18"
+                                                Margin="4,0,0,0"
+                                                Style="{StaticResource EditorActionIconStyle}"
+                                                Padding="0"
+                                                Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- 2. VS CODE BREADCRUMB BAR -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource InputBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="12,3"
+                Visibility="{Binding HasActiveTab, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Content="F1 Command Palette"
+                        FontSize="10.5"
+                        Padding="6,1"
+                        Style="{StaticResource EditorActionIconStyle}"
+                        Command="{Binding RunEditorActionCommand}"
+                        CommandParameter="commandPalette" />
+                <TextBlock Text="{Binding BreadcrumbText}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- 3. VS CODE EDITOR MINI STATUS STRIP -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource SidebarBgBrush}"
+                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Height="22"
+                Padding="10,0">
+            <DockPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content=">_ Terminal" FontSize="10.5" Padding="5,1" Style="{StaticResource EditorActionIconStyle}" Command="{Binding ToggleTerminalCommand}" />
+                    <Button Content="Ctrl+P Quick Open" FontSize="10.5" Padding="6,1" Style="{StaticResource EditorActionIconStyle}" Command="{Binding OpenQuickOpenCommand}" CommandParameter="" />
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="{Binding CursorInfo}" ToolTip="Go to Line (Ctrl+G)" FontSize="10.5" Padding="6,1" Style="{StaticResource EditorActionIconStyle}" Command="{Binding OpenQuickOpenCommand}" CommandParameter=":" />
+                    <TextBlock Text="Spaces: 4" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0" />
+                    <TextBlock Text="UTF-8" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0" />
+                    <TextBlock Text="{Binding EolDisplay}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="6,0" />
+                    <Button Content="Wrap" ToolTip="Toggle Word Wrap" FontSize="10.5" Padding="5,1" Style="{StaticResource EditorActionIconStyle}" Command="{Binding RunEditorActionCommand}" CommandParameter="wrap" />
+                    <Button Content="Minimap" ToolTip="Toggle Minimap" FontSize="10.5" Padding="5,1" Style="{StaticResource EditorActionIconStyle}" Command="{Binding RunEditorActionCommand}" CommandParameter="minimap" />
+                    <TextBlock Text="{Binding LanguageDisplay}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- 4. MAIN EDITOR SURFACE + COLLAPSIBLE INTEGRATED TERMINAL + QUICK OPEN OVERLAY -->
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Editor Area (Monaco WebView2 + Empty Watermark + Quick Open Palette) -->
+            <Grid Grid.Row="0">
+                <!-- Multi-Model Monaco Editor -->
+                <wv2:WebView2 x:Name="CodeWebView"
+                              Visibility="{Binding HasActiveTab, Converter={StaticResource BoolToVis}}" />
+
+                <!-- VS Code Empty Editor Watermark -->
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasActiveTab}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+
+                    <TextBlock Text="BB"
+                               FontSize="56"
+                               FontWeight="ExtraBold"
+                               FontStyle="Italic"
+                               Foreground="{DynamicResource BorderSubtleBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,10" />
+                    <TextBlock Text="Open a file from the Explorer or use a VS Code shortcut:"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,12" />
+                    <Grid HorizontalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150" />
+                            <ColumnDefinition Width="110" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                            <RowDefinition Height="24" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Quick Open File" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Ctrl + P" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Search in Files" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Ctrl + Shift + F" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Save / Save All" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Ctrl + S" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Toggle Terminal" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Ctrl + `" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Command Palette" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="F1" FontFamily="Consolas" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
+                    </Grid>
+                </StackPanel>
+
+                <!-- Floating Quick Open Overlay (Ctrl+P / Ctrl+G) -->
+                <Border VerticalAlignment="Top"
+                        HorizontalAlignment="Center"
+                        Width="480"
+                        MaxHeight="320"
+                        Margin="0,10,0,0"
+                        Background="{DynamicResource CardBgBrush}"
+                        BorderBrush="{DynamicResource AccentBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="8"
+                        Panel.ZIndex="20"
+                        Visibility="{Binding IsQuickOpenVisible, Converter={StaticResource BoolToVis}}">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="20" ShadowDepth="5" Opacity="0.45" Color="#000000" />
+                    </Border.Effect>
+                    <DockPanel>
+                        <TextBox x:Name="QuickOpenBox"
+                                 DockPanel.Dock="Top"
+                                 Text="{Binding QuickOpenQuery, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Type a filename to open, or :line to jump to line"
+                                 Style="{StaticResource ModernTextBoxStyle}"
+                                 KeyDown="QuickOpenBox_KeyDown"
+                                 Margin="0,0,0,6" />
+
+                        <ListBox x:Name="QuickOpenList"
+                                 ItemsSource="{Binding QuickOpenItems}"
+                                 SelectedItem="{Binding SelectedQuickOpenItem}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 MaxHeight="240"
+                                 MouseDoubleClick="QuickOpenList_DoubleClick">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Width="440" Margin="2,2">
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding RelativeDir}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Background="{Binding BadgeBgColor}" CornerRadius="3" MinWidth="24" Padding="3,0.5" Margin="0,0,7,0">
+                                                <TextBlock Text="{Binding BadgeText}" FontFamily="Consolas" FontSize="8.5" FontWeight="Bold" Foreground="{Binding BadgeColor}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- Collapsible Integrated Terminal Drawer (Ctrl+`) -->
+            <Border Grid.Row="1"
+                    Height="185"
+                    Background="{DynamicResource WindowBgBrush}"
+                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                    BorderThickness="0,1,0,0"
+                    Visibility="{Binding IsTerminalVisible, Converter={StaticResource BoolToVis}}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource TopBarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="10,4">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Clear" FontSize="10.5" Style="{StaticResource EditorActionIconStyle}" Command="{Binding ClearTerminalCommand}" Margin="0,0,4,0" />
+                                <Button Content="✕" FontSize="10.5" Style="{StaticResource EditorActionIconStyle}" Command="{Binding ToggleTerminalCommand}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="TERMINAL" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding SelectedSite.DocumentRoot}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Command Input -->
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="8,4">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="❯" FontFamily="Consolas" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                            <TextBox x:Name="TerminalInputBox"
+                                     Grid.Column="1"
+                                     Text="{Binding TerminalCommandInput, UpdateSourceTrigger=PropertyChanged}"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     Background="Transparent"
+                                     Foreground="{DynamicResource TextPrimaryBrush}"
+                                     CaretBrush="{DynamicResource AccentBrush}"
+                                     BorderThickness="0"
+                                     KeyDown="TerminalInputBox_KeyDown" />
+                        </Grid>
+                    </Border>
+
+                    <!-- Live Output -->
+                    <TextBox x:Name="TerminalOutputBox"
+                             Text="{Binding TerminalOutput, Mode=OneWay}"
+                             IsReadOnly="True"
+                             FontFamily="Consolas"
+                             FontSize="11.5"
+                             Background="Transparent"
+                             Foreground="{DynamicResource TextSecondaryBrush}"
+                             BorderThickness="0"
+                             Padding="10,6"
+                             TextWrapping="Wrap"
+                             VerticalScrollBarVisibility="Auto" />
+                </DockPanel>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

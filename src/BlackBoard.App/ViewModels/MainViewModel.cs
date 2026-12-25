@@ -60,38 +60,12 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _newSitePort = 80;
     [ObservableProperty] private bool _newSiteSsl = true;
 
-    // VS Code-style Site Code Explorer & Editor
-    [ObservableProperty] private LocalSite? _selectedCodeSite;
-    [ObservableProperty] private string _openFilePath = string.Empty;
-    [ObservableProperty] private string _openFileName = "No file selected";
-    [ObservableProperty] private string _openFileBreadcrumb = string.Empty;
-    [ObservableProperty] private string _openFileLanguage = "PLAIN TEXT";
-    [ObservableProperty] private string _editorCursorInfo = "Ln 1, Col 1";
-    [ObservableProperty] private string _editorContent = string.Empty;
-    [ObservableProperty] private string _editorLineNumbers = "1";
-    [ObservableProperty] private bool _isEditorDirty;
-    [ObservableProperty] private string _newCodeFileName = string.Empty;
-    [ObservableProperty] private string _newItemMode = string.Empty; // "", "File", "Folder", "Rename"
-    [ObservableProperty] private string _selectedExplorerFolder = string.Empty;
-    [ObservableProperty] private FileTreeNode? _selectedExplorerNode;
-    public bool IsCreatingExplorerItem => !string.IsNullOrEmpty(NewItemMode);
-    public string NewItemPlaceholder => NewItemMode switch
-    {
-        "Folder" => "folder-name",
-        "Rename" => "new-name",
-        _ => "filename.php"
-    };
+    // VS Code IDE Workspace (Multi-Tab Monaco Editor, Explorer, Search in Files, Quick Open & Terminal)
+    public IdeWorkspaceViewModel Ide { get; }
 
-    private bool _isLoadingEditorFile;
     private LocalSite? _pendingSilentShareSite;
 
-    public event Action<string, string, string>? EditorFileLoaded;
-    public event Action<string>? EditorThemeChanged;
-    public event Action? RequestMonacoSave;
-    public event Action<string>? RequestMonacoAction;
-
     public ObservableCollection<PortInfo> Ports { get; } = [];
-    public ObservableCollection<FileTreeNode> SiteFileTree { get; } = [];
     public ObservableCollection<CatalogPackage> InstalledPackages { get; } = [];
     public ObservableCollection<CatalogPackage> AvailablePackages { get; } = [];
     public ObservableCollection<CatalogPackage> UpdatePackages { get; } = [];
@@ -148,7 +122,13 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var s in settings.Servers) Servers.Add(s);
         foreach (var site in settings.Sites) Sites.Add(site);
         SelectedShareSite = Sites.FirstOrDefault();
-        SelectedCodeSite = Sites.FirstOrDefault();
+
+        Ide = new IdeWorkspaceViewModel(
+            Sites,
+            msg => StatusBanner = msg,
+            site => OpenSiteInBrowser(site),
+            () => CurrentTheme,
+            () => AccentHex);
 
         _tunnelService.StageChanged += stage =>
             Application.Current?.Dispatcher.Invoke(() =>
@@ -194,16 +174,7 @@ public sealed partial class MainViewModel : ObservableObject
         RefreshCloudflaredStatus();
         ActiveCatalogTab = InstalledCount > 0 ? "Installed" : "Available";
         ApplyPortFilter();
-        LoadCodeSiteTree();
-    }
-
-    partial void OnSelectedCodeSiteChanged(LocalSite? value) => LoadCodeSiteTree();
-
-    partial void OnEditorContentChanged(string value)
-    {
-        UpdateEditorLineNumbers(value);
-        if (!_isLoadingEditorFile && !string.IsNullOrEmpty(OpenFilePath))
-            IsEditorDirty = true;
+        Ide.EnsureSiteLoaded();
     }
 
     partial void OnSearchQueryChanged(string value)
@@ -217,6 +188,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ActiveSection = section;
         ActiveSidebarMode = section == "Code" ? "Explorer" : "Dashboard";
+        if (section == "Code")
+            Ide.EnsureSiteLoaded();
     }
 
     [RelayCommand]
@@ -224,393 +197,15 @@ public sealed partial class MainViewModel : ObservableObject
     {
         ActiveSidebarMode = "Explorer";
         ActiveSection = "Code";
-        if (SelectedCodeSite is null)
-            SelectedCodeSite = Sites.FirstOrDefault();
-        LoadCodeSiteTree();
+        Ide.EnsureSiteLoaded();
     }
 
     [RelayCommand]
     private void OpenSiteInCodeEditor(LocalSite? site)
     {
-        if (site is not null)
-            SelectedCodeSite = site;
         ActiveSidebarMode = "Explorer";
         ActiveSection = "Code";
-        LoadCodeSiteTree();
-    }
-
-    [RelayCommand]
-    private void RefreshCodeTree() => LoadCodeSiteTree();
-
-    [RelayCommand]
-    private void OpenCodeFile(FileTreeNode? node)
-    {
-        if (node is null || node.IsDirectory || !File.Exists(node.FullPath)) return;
-        LoadFileIntoEditor(node.FullPath);
-    }
-
-    [RelayCommand]
-    private void SaveOpenFile()
-    {
-        if (string.IsNullOrWhiteSpace(OpenFilePath)) return;
-        RequestMonacoSave?.Invoke();
-    }
-
-    public void CommitEditorSave(string latestContent)
-    {
-        if (string.IsNullOrWhiteSpace(OpenFilePath)) return;
-        try
-        {
-            EditorContent = latestContent;
-            File.WriteAllText(OpenFilePath, latestContent);
-            IsEditorDirty = false;
-            StatusBanner = $"Saved {OpenFileName} ({OpenFilePath}).";
-        }
-        catch (Exception ex)
-        {
-            StatusBanner = $"Failed to save {OpenFileName}: {ex.Message}";
-        }
-    }
-
-    public void MoveExplorerItem(FileTreeNode sourceNode, string? targetDirectory)
-    {
-        if (SelectedCodeSite is null) return;
-        string destDir = string.IsNullOrWhiteSpace(targetDirectory)
-            ? SelectedCodeSite.DocumentRoot
-            : targetDirectory;
-
-        if (!Directory.Exists(destDir)) return;
-
-        string sourcePath = Path.GetFullPath(sourceNode.FullPath);
-        string destPath = Path.GetFullPath(Path.Combine(destDir, sourceNode.Name));
-
-        if (sourcePath.Equals(destPath, StringComparison.OrdinalIgnoreCase))
-            return;
-
-        if (sourceNode.IsDirectory &&
-            destPath.StartsWith(sourcePath + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-        {
-            StatusBanner = "Cannot move a folder into itself.";
-            return;
-        }
-
-        if (File.Exists(destPath) || Directory.Exists(destPath))
-        {
-            StatusBanner = $"An item named '{sourceNode.Name}' already exists in the destination folder.";
-            return;
-        }
-
-        try
-        {
-            if (sourceNode.IsDirectory)
-                Directory.Move(sourcePath, destPath);
-            else
-            {
-                File.Move(sourcePath, destPath);
-                if (OpenFilePath.Equals(sourcePath, StringComparison.OrdinalIgnoreCase))
-                    LoadFileIntoEditor(destPath);
-            }
-
-            LoadCodeSiteTree();
-            string relDest = Path.GetRelativePath(SelectedCodeSite.DocumentRoot, destDir);
-            StatusBanner = $"Moved '{sourceNode.Name}' → {(relDest == "." ? SelectedCodeSite.Domain : relDest)}";
-        }
-        catch (Exception ex)
-        {
-            StatusBanner = $"Move failed: {ex.Message}";
-        }
-    }
-
-    public void UpdateCursorPosition(int line, int column)
-    {
-        EditorCursorInfo = $"Ln {line}, Col {column}";
-    }
-
-    public void MarkEditorDirty()
-    {
-        if (!string.IsNullOrEmpty(OpenFilePath))
-            IsEditorDirty = true;
-    }
-
-    partial void OnNewItemModeChanged(string value)
-    {
-        OnPropertyChanged(nameof(IsCreatingExplorerItem));
-        OnPropertyChanged(nameof(NewItemPlaceholder));
-    }
-
-    [RelayCommand]
-    private void BeginNewFile()
-    {
-        NewCodeFileName = string.Empty;
-        NewItemMode = "File";
-    }
-
-    [RelayCommand]
-    private void BeginNewFolder()
-    {
-        NewCodeFileName = string.Empty;
-        NewItemMode = "Folder";
-    }
-
-    [RelayCommand]
-    private void CancelNewExplorerItem()
-    {
-        NewCodeFileName = string.Empty;
-        NewItemMode = string.Empty;
-    }
-
-    [RelayCommand]
-    private void RunMonacoAction(string action)
-    {
-        RequestMonacoAction?.Invoke(action);
-    }
-
-    public void SelectExplorerNode(FileTreeNode? node)
-    {
-        SelectedExplorerNode = node;
-        if (node is null) return;
-        SelectedExplorerFolder = node.IsDirectory
-            ? node.FullPath
-            : (Path.GetDirectoryName(node.FullPath) ?? SelectedCodeSite?.DocumentRoot ?? string.Empty);
-
-        if (!node.IsDirectory && File.Exists(node.FullPath))
-            LoadFileIntoEditor(node.FullPath);
-    }
-
-    [RelayCommand]
-    private void BeginRenameExplorerItem(FileTreeNode? node)
-    {
-        var target = node ?? SelectedExplorerNode;
-        if (target is null) return;
-        SelectedExplorerNode = target;
-        NewCodeFileName = target.Name;
-        NewItemMode = "Rename";
-    }
-
-    [RelayCommand]
-    private void DuplicateExplorerItem(FileTreeNode? node)
-    {
-        var target = node ?? SelectedExplorerNode;
-        if (target is null || target.IsDirectory || !File.Exists(target.FullPath)) return;
-
-        try
-        {
-            string dir = Path.GetDirectoryName(target.FullPath) ?? string.Empty;
-            string stem = Path.GetFileNameWithoutExtension(target.FullPath);
-            string ext = Path.GetExtension(target.FullPath);
-            string copyPath = Path.Combine(dir, $"{stem}-copy{ext}");
-            int n = 2;
-            while (File.Exists(copyPath))
-                copyPath = Path.Combine(dir, $"{stem}-copy{n++}{ext}");
-
-            File.Copy(target.FullPath, copyPath);
-            LoadCodeSiteTree();
-            LoadFileIntoEditor(copyPath);
-            StatusBanner = $"Duplicated {target.Name} → {Path.GetFileName(copyPath)}";
-        }
-        catch (Exception ex)
-        {
-            StatusBanner = $"Duplicate failed: {ex.Message}";
-        }
-    }
-
-    [RelayCommand]
-    private void DeleteExplorerItem(FileTreeNode? node)
-    {
-        var target = node ?? SelectedExplorerNode;
-        if (target is null) return;
-
-        try
-        {
-            if (target.IsDirectory && Directory.Exists(target.FullPath))
-                Directory.Delete(target.FullPath, recursive: true);
-            else if (File.Exists(target.FullPath))
-                File.Delete(target.FullPath);
-
-            if (OpenFilePath.Equals(target.FullPath, StringComparison.OrdinalIgnoreCase))
-            {
-                OpenFilePath = string.Empty;
-                OpenFileName = "No file selected";
-            }
-
-            SelectedExplorerNode = null;
-            LoadCodeSiteTree();
-            StatusBanner = $"Deleted {target.Name}.";
-        }
-        catch (Exception ex)
-        {
-            StatusBanner = $"Delete failed: {ex.Message}";
-        }
-    }
-
-    [RelayCommand]
-    private void RevealExplorerItem(FileTreeNode? node)
-    {
-        var target = node ?? SelectedExplorerNode;
-        string? path = target?.FullPath ?? SelectedCodeSite?.DocumentRoot;
-        if (string.IsNullOrWhiteSpace(path)) return;
-
-        try
-        {
-            string arg = File.Exists(path) ? $"/select,\"{path}\"" : $"\"{path}\"";
-            Process.Start(new ProcessStartInfo("explorer.exe", arg) { UseShellExecute = true });
-        }
-        catch (Exception ex)
-        {
-            StatusBanner = $"Could not reveal in Explorer: {ex.Message}";
-        }
-    }
-
-    [RelayCommand]
-    private void CopyExplorerPath(FileTreeNode? node)
-    {
-        var target = node ?? SelectedExplorerNode;
-        if (target is null) return;
-        Clipboard.SetText(target.FullPath);
-        StatusBanner = $"Copied path: {target.FullPath}";
-    }
-
-    [RelayCommand]
-    private void CopyExplorerRelativePath(FileTreeNode? node)
-    {
-        var target = node ?? SelectedExplorerNode;
-        if (target is null || SelectedCodeSite is null) return;
-        string rel = Path.GetRelativePath(SelectedCodeSite.DocumentRoot, target.FullPath);
-        Clipboard.SetText(rel);
-        StatusBanner = $"Copied relative path: {rel}";
-    }
-
-    [RelayCommand]
-    private void CreateNewCodeFile()
-    {
-        if (SelectedCodeSite is null) return;
-        string name = NewCodeFileName.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            StatusBanner = $"Enter a {(NewItemMode == "Folder" ? "folder" : "file")} name.";
-            return;
-        }
-
-        string baseDir = !string.IsNullOrWhiteSpace(SelectedExplorerFolder) && Directory.Exists(SelectedExplorerFolder)
-            ? SelectedExplorerFolder
-            : SelectedCodeSite.DocumentRoot;
-
-        try
-        {
-            if (NewItemMode == "Rename" && SelectedExplorerNode is not null)
-            {
-                string parentDir = Path.GetDirectoryName(SelectedExplorerNode.FullPath) ?? baseDir;
-                string newPath = Path.Combine(parentDir, name);
-                if (SelectedExplorerNode.IsDirectory)
-                    Directory.Move(SelectedExplorerNode.FullPath, newPath);
-                else
-                {
-                    File.Move(SelectedExplorerNode.FullPath, newPath);
-                    if (OpenFilePath.Equals(SelectedExplorerNode.FullPath, StringComparison.OrdinalIgnoreCase))
-                        LoadFileIntoEditor(newPath);
-                }
-                StatusBanner = $"Renamed to '{name}'.";
-            }
-            else if (NewItemMode == "Folder")
-            {
-                Directory.CreateDirectory(baseDir);
-                string target = Path.Combine(baseDir, name.Replace('/', Path.DirectorySeparatorChar));
-                Directory.CreateDirectory(target);
-                StatusBanner = $"Created folder '{name}' in {SelectedCodeSite.Domain}.";
-            }
-            else
-            {
-                Directory.CreateDirectory(baseDir);
-                string target = Path.Combine(baseDir, name.Replace('/', Path.DirectorySeparatorChar));
-                string? parent = Path.GetDirectoryName(target);
-                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                if (!File.Exists(target)) File.WriteAllText(target, string.Empty);
-                LoadFileIntoEditor(target);
-                StatusBanner = $"Created file '{name}' in {SelectedCodeSite.Domain}.";
-            }
-
-            NewCodeFileName = string.Empty;
-            NewItemMode = string.Empty;
-            LoadCodeSiteTree();
-        }
-        catch (Exception ex)
-        {
-            StatusBanner = $"Operation failed: {ex.Message}";
-        }
-    }
-
-    private void LoadCodeSiteTree()
-    {
-        SiteFileTree.Clear();
-        if (SelectedCodeSite is null) return;
-
-        try { SiteScaffoldService.EnsureStarterPage(SelectedCodeSite); } catch { }
-
-        var nodes = WorkspaceFileService.LoadTree(SelectedCodeSite.DocumentRoot);
-        foreach (var n in nodes) SiteFileTree.Add(n);
-
-        // Auto-open index.php or index.html if nothing from this site is open yet
-        if (string.IsNullOrEmpty(OpenFilePath) ||
-            !OpenFilePath.StartsWith(SelectedCodeSite.DocumentRoot, StringComparison.OrdinalIgnoreCase))
-        {
-            var defaultFile = nodes.FirstOrDefault(n => !n.IsDirectory &&
-                (n.Name.Equals("index.php", StringComparison.OrdinalIgnoreCase) ||
-                 n.Name.Equals("index.html", StringComparison.OrdinalIgnoreCase)))
-                ?? nodes.FirstOrDefault(n => !n.IsDirectory);
-
-            if (defaultFile is not null)
-                LoadFileIntoEditor(defaultFile.FullPath);
-            else
-            {
-                OpenFilePath = string.Empty;
-                OpenFileName = "No file selected";
-                _isLoadingEditorFile = true;
-                EditorContent = string.Empty;
-                _isLoadingEditorFile = false;
-                IsEditorDirty = false;
-            }
-        }
-    }
-
-    private void LoadFileIntoEditor(string fullPath)
-    {
-        try
-        {
-            var info = new FileInfo(fullPath);
-            if (info.Length > 1024 * 1024)
-            {
-                StatusBanner = $"File {info.Name} is too large to edit in-app (>1 MB).";
-                return;
-            }
-
-            _isLoadingEditorFile = true;
-            OpenFilePath = fullPath;
-            OpenFileName = info.Name;
-            string lang = DetectMonacoLanguage(info.Name);
-            OpenFileLanguage = lang.ToUpperInvariant();
-            OpenFileBreadcrumb = SelectedCodeSite is not null
-                ? $"{SelectedCodeSite.Domain}  ›  {Path.GetRelativePath(SelectedCodeSite.DocumentRoot, fullPath).Replace("\\", "  ›  ")}"
-                : info.Name;
-            EditorContent = File.ReadAllText(fullPath);
-            IsEditorDirty = false;
-            _isLoadingEditorFile = false;
-            EditorFileLoaded?.Invoke(EditorContent, lang, CurrentTheme);
-            StatusBanner = $"Editing {info.Name}";
-        }
-        catch (Exception ex)
-        {
-            _isLoadingEditorFile = false;
-            StatusBanner = $"Could not open file: {ex.Message}";
-        }
-    }
-
-    private void UpdateEditorLineNumbers(string text)
-    {
-        int lines = 1;
-        for (int i = 0; i < text.Length; i++)
-            if (text[i] == '\n') lines++;
-
-        EditorLineNumbers = string.Join(Environment.NewLine, Enumerable.Range(1, Math.Max(1, lines)));
+        Ide.OpenSite(site);
     }
 
     [RelayCommand]
@@ -743,6 +338,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ShutdownServers()
     {
+        Ide.Dispose();
         _tunnelService.Stop();
         _processManager.StopAll();
         _localSiteHost.StopAll();
@@ -888,26 +484,9 @@ public sealed partial class MainViewModel : ObservableObject
         CurrentTheme = ThemeManager.CurrentTheme;
         _settings.ThemeMode = CurrentTheme;
         _settingsService.Save(_settings);
-        EditorThemeChanged?.Invoke(CurrentTheme);
+        Ide.NotifyThemeChanged();
         StatusBanner = $"Switched to {CurrentTheme} theme.";
     }
-
-    public static string DetectMonacoLanguage(string fileName) => Path.GetExtension(fileName).ToLowerInvariant() switch
-    {
-        ".php" => "php",
-        ".html" or ".htm" => "html",
-        ".css" => "css",
-        ".scss" => "scss",
-        ".js" or ".mjs" or ".jsx" => "javascript",
-        ".ts" or ".tsx" => "typescript",
-        ".json" => "json",
-        ".sql" => "sql",
-        ".md" => "markdown",
-        ".xml" or ".xaml" or ".csproj" => "xml",
-        ".cs" => "csharp",
-        ".py" => "python",
-        _ => "plaintext"
-    };
 
     [RelayCommand]
     private void SetAccent(string hex)
@@ -919,6 +498,7 @@ public sealed partial class MainViewModel : ObservableObject
             AccentHex = normalized;
             _settings.AccentHex = normalized;
             _settingsService.Save(_settings);
+            Ide.NotifyThemeChanged();
             StatusBanner = $"Accent color updated to {normalized}.";
         }
         else

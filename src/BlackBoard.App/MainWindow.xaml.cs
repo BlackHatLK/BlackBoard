@@ -1,16 +1,11 @@
-using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
-using System.Windows.Media;
 using BlackBoard.App.ViewModels;
 using BlackBoard.App.Views;
 using BlackBoard.Core.Models;
 using BlackBoard.Core.Services;
-using Microsoft.Web.WebView2.Core;
 using Microsoft.Win32;
 
 namespace BlackBoard.App;
@@ -22,10 +17,6 @@ public partial class MainWindow : Window
 
     private readonly MainViewModel _viewModel;
     private bool _webViewInitialized;
-    private bool _codeWebViewInitialized;
-    private bool _monacoReady;
-    private Point _dragStartPoint;
-    private FileTreeNode? _draggedNode;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -36,10 +27,8 @@ public partial class MainWindow : Window
         _viewModel.NavigateBrowserRequested += async url => await NavigateBrowserAsync(url);
         _viewModel.DownloadPackageRequested += OnDownloadPackageRequested;
         _viewModel.OpenAddSiteDialogRequested += OnOpenAddSiteDialogRequested;
-        _viewModel.EditorFileLoaded += async (content, lang, theme) => await PushFileToMonacoAsync(content, lang, theme);
-        _viewModel.EditorThemeChanged += async theme => await PushThemeToMonacoAsync(theme);
-        _viewModel.RequestMonacoSave += async () => await TriggerMonacoSaveAsync();
-        _viewModel.RequestMonacoAction += async action => await RunMonacoActionAsync(action);
+
+        CodeEditorView.SearchInFilesShortcutPressed += () => CodeExplorerView.FocusSearchInput();
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
@@ -56,7 +45,6 @@ public partial class MainWindow : Window
     {
         ClampToWorkArea();
         await EnsureWebViewAsync();
-        await EnsureCodeWebViewAsync();
     }
 
     /// <summary>
@@ -179,103 +167,51 @@ public partial class MainWindow : Window
             SearchBox.Focus();
             SearchBox.SelectAll();
             e.Handled = true;
+            return;
         }
-        else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control && _viewModel.ActiveSection == "Code")
+
+        if (_viewModel.ActiveSection == "Code")
         {
-            _viewModel.SaveOpenFileCommand.Execute(null);
-            e.Handled = true;
+            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                _viewModel.Ide.SaveActiveTabCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.S && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                _viewModel.Ide.SaveAllTabsCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.P && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                _viewModel.Ide.OpenQuickOpenCommand.Execute(string.Empty);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.G && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                _viewModel.Ide.OpenQuickOpenCommand.Execute(":");
+                e.Handled = true;
+            }
+            else if (e.Key == Key.F && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                _viewModel.Ide.ShowSearchSidebarCommand.Execute(null);
+                CodeExplorerView.FocusSearchInput();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Oem3 && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                _viewModel.Ide.ToggleTerminalCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                _viewModel.Ide.CloseTabCommand.Execute(null);
+                e.Handled = true;
+            }
         }
         else if (e.Key == Key.F12 && _viewModel.ActiveSection == "Browser" && _webViewInitialized)
         {
             PreviewWebView.CoreWebView2?.OpenDevToolsWindow();
-            e.Handled = true;
-        }
-    }
-
-    private void FileTree_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
-    {
-        if (e.NewValue is FileTreeNode node)
-            _viewModel.SelectExplorerNode(node);
-    }
-
-    private void FileTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        _dragStartPoint = e.GetPosition(null);
-        _draggedNode = FindTreeNodeFromVisual(e.OriginalSource as DependencyObject);
-    }
-
-    private void FileTree_PreviewMouseMove(object sender, MouseEventArgs e)
-    {
-        if (e.LeftButton != MouseButtonState.Pressed || _draggedNode is null)
-            return;
-
-        Vector diff = _dragStartPoint - e.GetPosition(null);
-        if (Math.Abs(diff.X) > SystemParameters.MinimumHorizontalDragDistance ||
-            Math.Abs(diff.Y) > SystemParameters.MinimumVerticalDragDistance)
-        {
-            var nodeToDrag = _draggedNode;
-            _draggedNode = null;
-            DragDrop.DoDragDrop(CodeFileTreeView, new DataObject(typeof(FileTreeNode), nodeToDrag), DragDropEffects.Move);
-        }
-    }
-
-    private void FileTree_DragOver(object sender, DragEventArgs e)
-    {
-        e.Effects = e.Data.GetDataPresent(typeof(FileTreeNode)) ? DragDropEffects.Move : DragDropEffects.None;
-        e.Handled = true;
-    }
-
-    private void FileTree_Drop(object sender, DragEventArgs e)
-    {
-        if (!e.Data.GetDataPresent(typeof(FileTreeNode))) return;
-        if (e.Data.GetData(typeof(FileTreeNode)) is not FileTreeNode sourceNode) return;
-
-        var targetNode = FindTreeNodeFromVisual(e.OriginalSource as DependencyObject);
-        string? targetDir = targetNode switch
-        {
-            null => null, // Dropped on empty space → move to site root
-            { IsDirectory: true } => targetNode.FullPath,
-            _ => Path.GetDirectoryName(targetNode.FullPath)
-        };
-
-        _viewModel.MoveExplorerItem(sourceNode, targetDir);
-        e.Handled = true;
-    }
-
-    private static FileTreeNode? FindTreeNodeFromVisual(DependencyObject? source)
-    {
-        while (source is not null)
-        {
-            if (source is TreeViewItem item && item.DataContext is FileTreeNode node)
-                return node;
-            source = VisualTreeHelper.GetParent(source);
-        }
-        return null;
-    }
-
-    private void FileTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        DependencyObject? source = e.OriginalSource as DependencyObject;
-        while (source is not null && source is not TreeViewItem)
-            source = VisualTreeHelper.GetParent(source);
-
-        if (source is TreeViewItem item)
-        {
-            item.IsSelected = true;
-            item.Focus();
-        }
-    }
-
-    private void NewExplorerItemBox_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            _viewModel.CreateNewCodeFileCommand.Execute(null);
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Escape)
-        {
-            _viewModel.CancelNewExplorerItemCommand.Execute(null);
             e.Handled = true;
         }
     }
@@ -290,108 +226,6 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog() == true)
             _viewModel.ImportManualPackageCommand.Execute(dialog.FileName);
-    }
-
-    private async Task EnsureCodeWebViewAsync()
-    {
-        if (_codeWebViewInitialized) return;
-        try
-        {
-            await CodeWebView.EnsureCoreWebView2Async();
-            _codeWebViewInitialized = true;
-            CodeWebView.CoreWebView2.WebMessageReceived += CodeWebView_WebMessageReceived;
-
-            string htmlPath = Path.Combine(AppContext.BaseDirectory, "Assets", "monaco-editor.html");
-            if (File.Exists(htmlPath))
-            {
-                CodeWebView.CoreWebView2.NavigateToString(File.ReadAllText(htmlPath));
-            }
-        }
-        catch { }
-    }
-
-    private async void CodeWebView_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
-    {
-        try
-        {
-            using var doc = JsonDocument.Parse(e.WebMessageAsJson);
-            string type = doc.RootElement.GetProperty("type").GetString() ?? string.Empty;
-
-            if (type == "ready")
-            {
-                _monacoReady = true;
-                if (!string.IsNullOrEmpty(_viewModel.OpenFilePath))
-                {
-                    await PushFileToMonacoAsync(
-                        _viewModel.EditorContent,
-                        MainViewModel.DetectMonacoLanguage(_viewModel.OpenFileName),
-                        _viewModel.CurrentTheme);
-                }
-                else
-                {
-                    await PushThemeToMonacoAsync(_viewModel.CurrentTheme);
-                }
-            }
-            else if (type == "dirty")
-            {
-                _viewModel.MarkEditorDirty();
-            }
-            else if (type == "cursor")
-            {
-                int line = doc.RootElement.GetProperty("line").GetInt32();
-                int col = doc.RootElement.GetProperty("column").GetInt32();
-                _viewModel.UpdateCursorPosition(line, col);
-            }
-            else if (type == "save")
-            {
-                string content = doc.RootElement.GetProperty("content").GetString() ?? string.Empty;
-                _viewModel.CommitEditorSave(content);
-            }
-        }
-        catch { }
-    }
-
-    private async Task PushFileToMonacoAsync(string content, string language, string theme)
-    {
-        await EnsureCodeWebViewAsync();
-        if (!_codeWebViewInitialized || !_monacoReady) return;
-        try
-        {
-            string script = $"setFileContent({JsonSerializer.Serialize(content)}, {JsonSerializer.Serialize(language)}, {JsonSerializer.Serialize(theme)});";
-            await CodeWebView.CoreWebView2.ExecuteScriptAsync(script);
-        }
-        catch { }
-    }
-
-    private async Task PushThemeToMonacoAsync(string theme)
-    {
-        if (!_codeWebViewInitialized || !_monacoReady) return;
-        try
-        {
-            string script = $"applyTheme({JsonSerializer.Serialize(theme)});";
-            await CodeWebView.CoreWebView2.ExecuteScriptAsync(script);
-        }
-        catch { }
-    }
-
-    private async Task TriggerMonacoSaveAsync()
-    {
-        if (!_codeWebViewInitialized || !_monacoReady) return;
-        try
-        {
-            await CodeWebView.CoreWebView2.ExecuteScriptAsync("requestSaveFromHost();");
-        }
-        catch { }
-    }
-
-    private async Task RunMonacoActionAsync(string action)
-    {
-        if (!_codeWebViewInitialized || !_monacoReady) return;
-        try
-        {
-            await CodeWebView.CoreWebView2.ExecuteScriptAsync($"runEditorAction({JsonSerializer.Serialize(action)});");
-        }
-        catch { }
     }
 
     private async Task EnsureWebViewAsync()

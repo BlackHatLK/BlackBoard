@@ -529,12 +529,13 @@
         </Setter>
     </Style>
 
-    <!-- VS Code-Style TreeViewItem (Clean thin chevron, full-width hover & selection) -->
+    <!-- VS Code-Style TreeViewItem (Two-way IsExpanded/IsSelected, thin chevron, full-width hover & selection) -->
     <Style x:Key="VsCodeTreeViewItemStyle" TargetType="TreeViewItem">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontSize" Value="12" />
-        <Setter Property="IsExpanded" Value="True" />
+        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+        <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TreeViewItem">

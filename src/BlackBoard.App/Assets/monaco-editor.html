@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BlackBoard Code Editor</title>
+  <title>BlackBoard VS Code Engine</title>
   <style>
-    html, body, #editor { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: #14171d; }
+    html, body, #editor { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background: #14171D; }
     #fallback {
       display: none; width: 100%; height: 100%; box-sizing: border-box;
       border: 0; outline: none; resize: none; padding: 14px;
-      font-family: Consolas, "Cascadia Code", monospace; font-size: 13px; line-height: 1.55;
-      background: #14171d; color: #f1f5f9; tab-size: 4;
+      font-family: "Cascadia Code", Consolas, monospace; font-size: 13px; line-height: 1.55;
+      background: #14171D; color: #F1F5F9; tab-size: 4;
     }
-    body.light, body.light #editor, body.light #fallback { background: #ffffff; color: #0f172a; }
+    body.light, body.light #editor, body.light #fallback { background: #FFFFFF; color: #0F172A; }
   </style>
 </head>
 <body>
@@ -21,155 +21,346 @@
 
   <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs/loader.js"></script>
   <script>
-    let monacoEditor = null;
-    let isSettingValue = false;
-    let wordWrapEnabled = false;
-    let pendingState = { content: "", language: "plaintext", theme: "blackboard-dark" };
+    let editor = null;
+    let activePath = "";
+    let wordWrap = false;
+    let minimapEnabled = true;
+    let currentThemeMode = "Dark";
+    let currentAccent = "#2B88B8";
+    let fallbackMode = false;
 
-    function postToHost(payload) {
+    // Multi-model store: key (lowercase path) -> { path, model, viewState, savedVersionId, content }
+    const models = new Map();
+    let pendingOpen = null;
+
+    function normKey(path) { return (path || "").toLowerCase(); }
+
+    function post(payload) {
       if (window.chrome && window.chrome.webview) {
         window.chrome.webview.postMessage(payload);
       }
     }
 
-    function applyTheme(mode) {
-      const isLight = (mode || "").toLowerCase() === "light";
-      document.body.classList.toggle("light", isLight);
-      const themeName = isLight ? "blackboard-light" : "blackboard-dark";
-      pendingState.theme = themeName;
-      if (window.monaco && monacoEditor) {
-        monaco.editor.setTheme(themeName);
-      }
-    }
-
-    function setFileContent(content, language, themeMode) {
-      pendingState.content = content || "";
-      pendingState.language = language || "plaintext";
-      applyTheme(themeMode);
-
-      if (monacoEditor && window.monaco) {
-        isSettingValue = true;
-        const model = monacoEditor.getModel();
-        if (model) {
-          monaco.editor.setModelLanguage(model, pendingState.language);
-          monacoEditor.setValue(pendingState.content);
+    function defineBlackBoardThemes(accentHex) {
+      if (!window.monaco) return;
+      const accent = accentHex || "#2B88B8";
+      monaco.editor.defineTheme("blackboard-dark", {
+        base: "vs-dark",
+        inherit: true,
+        rules: [
+          { token: "comment", foreground: "6A9955", fontStyle: "italic" },
+          { token: "keyword", foreground: "569CD6" },
+          { token: "keyword.control", foreground: "C586C0" },
+          { token: "string", foreground: "CE9178" },
+          { token: "number", foreground: "B5CEA8" },
+          { token: "type", foreground: "4EC9B0" },
+          { token: "tag", foreground: "569CD6" },
+          { token: "attribute.name", foreground: "9CDCFE" },
+          { token: "attribute.value", foreground: "CE9178" },
+          { token: "variable", foreground: "9CDCFE" },
+          { token: "delimiter", foreground: "D4D4D4" }
+        ],
+        colors: {
+          "editor.background": "#14171D",
+          "editorGutter.background": "#14171D",
+          "editor.foreground": "#E2E8F0",
+          "editor.lineHighlightBackground": "#1C212B",
+          "editor.lineHighlightBorder": "#242A36",
+          "editor.selectionBackground": accent + "48",
+          "editor.inactiveSelectionBackground": accent + "28",
+          "editorLineNumber.foreground": "#4B5568",
+          "editorLineNumber.activeForeground": "#E2E8F0",
+          "editorCursor.foreground": accent,
+          "editorIndentGuide.background": "#232834",
+          "editorIndentGuide.activeBackground": "#3E4759",
+          "editorBracketMatch.background": accent + "33",
+          "editorBracketMatch.border": accent,
+          "editorWidget.background": "#1B1F27",
+          "editorWidget.border": "#272C36",
+          "input.background": "#14171D",
+          "input.border": "#272C36",
+          "minimap.background": "#14171D",
+          "scrollbarSlider.background": accent + "44",
+          "scrollbarSlider.hoverBackground": accent + "88",
+          "scrollbarSlider.activeBackground": accent + "CC"
         }
-        isSettingValue = false;
-      } else {
-        document.getElementById("fallback").value = pendingState.content;
+      });
+
+      monaco.editor.defineTheme("blackboard-light", {
+        base: "vs",
+        inherit: true,
+        rules: [
+          { token: "comment", foreground: "008000", fontStyle: "italic" },
+          { token: "keyword", foreground: "0000FF" },
+          { token: "string", foreground: "A31515" },
+          { token: "number", foreground: "098658" },
+          { token: "type", foreground: "267F99" }
+        ],
+        colors: {
+          "editor.background": "#FFFFFF",
+          "editorGutter.background": "#FFFFFF",
+          "editor.lineHighlightBackground": "#F1F5F9",
+          "editor.selectionBackground": accent + "38",
+          "editorLineNumber.foreground": "#94A3B8",
+          "editorLineNumber.activeForeground": "#0F172A",
+          "editorCursor.foreground": accent,
+          "editorIndentGuide.background": "#E2E8F0",
+          "editorIndentGuide.activeBackground": "#94A3B8",
+          "minimap.background": "#FFFFFF",
+          "scrollbarSlider.background": accent + "44",
+          "scrollbarSlider.hoverBackground": accent + "88"
+        }
+      });
+    }
+
+    function applyTheme(mode, accentHex) {
+      currentThemeMode = mode || currentThemeMode || "Dark";
+      if (accentHex) currentAccent = accentHex;
+      const isLight = currentThemeMode.toLowerCase() === "light";
+      document.body.classList.toggle("light", isLight);
+
+      if (window.monaco && editor) {
+        defineBlackBoardThemes(currentAccent);
+        monaco.editor.setTheme(isLight ? "blackboard-light" : "blackboard-dark");
       }
     }
 
-    function requestSaveFromHost() {
-      const val = monacoEditor ? monacoEditor.getValue() : document.getElementById("fallback").value;
-      postToHost({ type: "save", content: val });
+    function openModel(path, content, language, themeMode) {
+      if (themeMode) applyTheme(themeMode, currentAccent);
+
+      if (fallbackMode) {
+        const fb = document.getElementById("fallback");
+        if (activePath) {
+          const prev = models.get(normKey(activePath));
+          if (prev) prev.content = fb.value;
+        }
+        activePath = path;
+        const key = normKey(path);
+        let entry = models.get(key);
+        if (!entry) {
+          entry = { path, content: content || "", savedContent: content || "" };
+          models.set(key, entry);
+        } else if (content !== null && content !== undefined && entry.content === entry.savedContent) {
+          entry.content = content;
+          entry.savedContent = content;
+        }
+        fb.value = entry.content;
+        return;
+      }
+
+      if (!editor || !window.monaco) {
+        pendingOpen = { path, content, language, themeMode };
+        return;
+      }
+
+      // Save current model's viewState before switching
+      if (activePath) {
+        const prev = models.get(normKey(activePath));
+        if (prev) prev.viewState = editor.saveViewState();
+      }
+
+      const key = normKey(path);
+      let entry = models.get(key);
+      if (!entry) {
+        const uri = monaco.Uri.parse("file:///" + path.replace(/\\/g, "/").replace(/^\/+/, ""));
+        let existingModel = monaco.editor.getModel(uri);
+        const model = existingModel || monaco.editor.createModel(content || "", language || "plaintext", uri);
+        if (existingModel) {
+          monaco.editor.setModelLanguage(model, language || "plaintext");
+          model.setValue(content || "");
+        }
+        entry = {
+          path,
+          model,
+          viewState: null,
+          savedVersionId: model.getAlternativeVersionId()
+        };
+        model.onDidChangeContent(() => {
+          const dirty = model.getAlternativeVersionId() !== entry.savedVersionId;
+          post({ type: "dirty", path: entry.path, isDirty: dirty });
+        });
+        models.set(key, entry);
+      } else if (content !== null && content !== undefined) {
+        // Refresh from disk only if clean and disk content changed (e.g. Replace All in Files)
+        const isClean = entry.model.getAlternativeVersionId() === entry.savedVersionId;
+        if (isClean && entry.model.getValue() !== content) {
+          entry.model.setValue(content);
+          entry.savedVersionId = entry.model.getAlternativeVersionId();
+        }
+      }
+
+      activePath = entry.path;
+      editor.setModel(entry.model);
+      if (entry.viewState) editor.restoreViewState(entry.viewState);
+      editor.focus();
+      emitCursor();
+    }
+
+    function revealLocation(path, line, col) {
+      if (!editor) return;
+      const entry = models.get(normKey(path));
+      if (entry && activePath.toLowerCase() !== path.toLowerCase()) {
+        editor.setModel(entry.model);
+        activePath = entry.path;
+      }
+      const pos = { lineNumber: Math.max(1, line || 1), column: Math.max(1, col || 1) };
+      editor.setPosition(pos);
+      editor.revealPositionInCenter(pos);
+      editor.focus();
+      emitCursor();
+    }
+
+    function closeModel(path) {
+      const key = normKey(path);
+      const entry = models.get(key);
+      if (!entry) return;
+      if (entry.model) entry.model.dispose();
+      models.delete(key);
+      if (normKey(activePath) === key) activePath = "";
+    }
+
+    function renameModel(oldPath, newPath, newLang) {
+      const oldKey = normKey(oldPath);
+      const entry = models.get(oldKey);
+      if (!entry) return;
+      models.delete(oldKey);
+      entry.path = newPath;
+      if (entry.model && window.monaco && newLang) {
+        monaco.editor.setModelLanguage(entry.model, newLang);
+      }
+      models.set(normKey(newPath), entry);
+      if (normKey(activePath) === oldKey) activePath = newPath;
+    }
+
+    function saveModel(targetPath) {
+      if (fallbackMode) {
+        const fb = document.getElementById("fallback");
+        if (activePath) {
+          const entry = models.get(normKey(activePath));
+          if (entry) { entry.content = fb.value; entry.savedContent = fb.value; }
+          post({ type: "save", path: activePath, content: fb.value });
+        }
+        return;
+      }
+
+      if (targetPath === "*") {
+        for (const entry of models.values()) {
+          if (entry.model.getAlternativeVersionId() !== entry.savedVersionId) {
+            entry.savedVersionId = entry.model.getAlternativeVersionId();
+            post({ type: "save", path: entry.path, content: entry.model.getValue() });
+          }
+        }
+        return;
+      }
+
+      const key = normKey(targetPath || activePath);
+      const entry = models.get(key);
+      if (!entry) return;
+      entry.savedVersionId = entry.model.getAlternativeVersionId();
+      post({ type: "save", path: entry.path, content: entry.model.getValue() });
     }
 
     function runEditorAction(action) {
-      if (!monacoEditor) return;
-      monacoEditor.focus();
+      if (!editor) return;
+      editor.focus();
       switch (action) {
-        case "undo":
-          monacoEditor.trigger("toolbar", "undo", null);
-          break;
-        case "redo":
-          monacoEditor.trigger("toolbar", "redo", null);
-          break;
-        case "find":
-          monacoEditor.getAction("actions.find")?.run();
-          break;
-        case "format":
-          monacoEditor.getAction("editor.action.formatDocument")?.run();
-          break;
+        case "undo": editor.trigger("toolbar", "undo", null); break;
+        case "redo": editor.trigger("toolbar", "redo", null); break;
+        case "find": editor.getAction("actions.find")?.run(); break;
+        case "replace": editor.getAction("editor.action.startFindReplaceAction")?.run(); break;
+        case "format": editor.getAction("editor.action.formatDocument")?.run(); break;
+        case "comment": editor.getAction("editor.action.commentLine")?.run(); break;
+        case "commandPalette": editor.getAction("editor.action.quickCommand")?.run(); break;
         case "wrap":
-          wordWrapEnabled = !wordWrapEnabled;
-          monacoEditor.updateOptions({ wordWrap: wordWrapEnabled ? "on" : "off" });
+          wordWrap = !wordWrap;
+          editor.updateOptions({ wordWrap: wordWrap ? "on" : "off" });
           break;
+        case "minimap":
+          minimapEnabled = !minimapEnabled;
+          editor.updateOptions({ minimap: { enabled: minimapEnabled } });
+          break;
+      }
+    }
+
+    function emitCursor() {
+      if (!editor) return;
+      const pos = editor.getPosition();
+      const sel = editor.getSelection();
+      const model = editor.getModel();
+      const selLen = (sel && model && !sel.isEmpty()) ? model.getValueInRange(sel).length : 0;
+      if (pos) {
+        post({ type: "cursor", line: pos.lineNumber, column: pos.column, selectionLength: selLen });
       }
     }
 
     function enableFallback() {
+      fallbackMode = true;
       document.getElementById("editor").style.display = "none";
       const fb = document.getElementById("fallback");
       fb.style.display = "block";
-      fb.value = pendingState.content;
-      fb.addEventListener("input", () => postToHost({ type: "dirty" }));
+      fb.addEventListener("input", () => {
+        if (activePath) post({ type: "dirty", path: activePath, isDirty: true });
+      });
       fb.addEventListener("keydown", (e) => {
         if (e.ctrlKey && e.key.toLowerCase() === "s") {
           e.preventDefault();
-          requestSaveFromHost();
+          saveModel(activePath);
         }
       });
-      postToHost({ type: "ready" });
+      post({ type: "ready" });
     }
 
     if (typeof require !== "undefined") {
       require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs" } });
       require(["vs/editor/editor.main"], function () {
-        monaco.editor.defineTheme("blackboard-dark", {
-          base: "vs-dark",
-          inherit: true,
-          rules: [],
-          colors: {
-            "editor.background": "#14171D",
-            "editorGutter.background": "#15181E",
-            "editor.lineHighlightBackground": "#1D222C",
-            "editorLineNumber.foreground": "#525D70",
-            "editorLineNumber.activeForeground": "#CBD5E1",
-            "minimap.background": "#14171D",
-            "scrollbarSlider.background": "#2B88B855",
-            "scrollbarSlider.hoverBackground": "#2B88B8AA"
-          }
-        });
+        defineBlackBoardThemes(currentAccent);
 
-        monaco.editor.defineTheme("blackboard-light", {
-          base: "vs",
-          inherit: true,
-          rules: [],
-          colors: {
-            "editor.background": "#FFFFFF",
-            "editorGutter.background": "#F4F6FA",
-            "editor.lineHighlightBackground": "#EEF2F7",
-            "editorLineNumber.foreground": "#94A3B8",
-            "editorLineNumber.activeForeground": "#0F172A",
-            "minimap.background": "#FFFFFF"
-          }
-        });
-
-        monacoEditor = monaco.editor.create(document.getElementById("editor"), {
-          value: pendingState.content,
-          language: pendingState.language,
-          theme: pendingState.theme,
+        editor = monaco.editor.create(document.getElementById("editor"), {
+          value: "",
+          language: "plaintext",
+          theme: currentThemeMode.toLowerCase() === "light" ? "blackboard-light" : "blackboard-dark",
           automaticLayout: true,
           fontFamily: "'Cascadia Code', Consolas, 'Courier New', monospace",
           fontLigatures: true,
           fontSize: 13,
           lineHeight: 20,
+          tabSize: 4,
+          insertSpaces: true,
           renderLineHighlight: "all",
           cursorBlinking: "smooth",
           cursorSmoothCaretAnimation: "on",
-          guides: { indentation: true, bracketPairs: true },
-          folding: true,
-          minimap: { enabled: true },
           smoothScrolling: true,
+          guides: { indentation: true, bracketPairs: true, highlightActiveIndentation: true },
           bracketPairColorization: { enabled: true },
-          padding: { top: 8, bottom: 10 },
-          scrollBeyondLastLine: false
+          autoClosingBrackets: "always",
+          autoClosingQuotes: "always",
+          folding: true,
+          foldingHighlight: true,
+          matchBrackets: "always",
+          minimap: { enabled: true, renderCharacters: false },
+          stickyScroll: { enabled: true },
+          padding: { top: 8, bottom: 16 },
+          scrollBeyondLastLine: true
         });
 
-        monacoEditor.onDidChangeModelContent(() => {
-          if (!isSettingValue) postToHost({ type: "dirty" });
-        });
+        editor.onDidChangeCursorSelection(() => emitCursor());
 
-        monacoEditor.onDidChangeCursorPosition((e) => {
-          postToHost({ type: "cursor", line: e.position.lineNumber, column: e.position.column });
-        });
+        // Native VS Code keyboard shortcuts bridged to BlackBoard host
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveModel(activePath));
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => saveModel("*"));
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP, () => post({ type: "shortcut", name: "quickOpen" }));
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyG, () => post({ type: "shortcut", name: "goToLine" }));
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, () => post({ type: "shortcut", name: "searchInFiles" }));
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Backquote, () => post({ type: "shortcut", name: "toggleTerminal" }));
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyW, () => post({ type: "shortcut", name: "closeTab" }));
 
-        monacoEditor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-          requestSaveFromHost();
-        });
+        if (pendingOpen) {
+          const p = pendingOpen;
+          pendingOpen = null;
+          openModel(p.path, p.content, p.language, p.themeMode);
+        }
 
-        postToHost({ type: "ready" });
+        post({ type: "ready" });
       }, function () {
         enableFallback();
       });
