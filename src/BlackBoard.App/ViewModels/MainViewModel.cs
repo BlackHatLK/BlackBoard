@@ -15,10 +15,13 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly PortScanner _portScanner;
     private readonly PackageCatalogService _catalogService;
     private readonly PackageDownloaderService _downloaderService;
+    private readonly ServerProcessManager _processManager;
     private readonly AppSettings _settings;
     private List<PortInfo> _allPorts;
+    private List<CatalogPackage> _allCatalogPackages = [];
 
     [ObservableProperty] private string _activeSection = "Servers";
+    [ObservableProperty] private string _activeCatalogTab = "Available";
     [ObservableProperty] private string _activeSettingsTab = "Appearance";
     [ObservableProperty] private string _searchQuery = string.Empty;
     [ObservableProperty] private string _statusBanner = "Ready — ElevantTech BlackBoard";
@@ -30,6 +33,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _catalogUpdatedAt = string.Empty;
     [ObservableProperty] private string _browserUrl = "https://example.com";
     [ObservableProperty] private int _activePortCount;
+    [ObservableProperty] private int _installedCount;
+    [ObservableProperty] private int _availableCount;
+    [ObservableProperty] private int _updateCount;
 
     // New Local Site inputs
     [ObservableProperty] private string _newSiteDomain = string.Empty;
@@ -38,7 +44,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _newSiteSsl = true;
 
     public ObservableCollection<PortInfo> Ports { get; } = [];
-    public ObservableCollection<CatalogPackage> CatalogPackages { get; } = [];
+    public ObservableCollection<CatalogPackage> InstalledPackages { get; } = [];
+    public ObservableCollection<CatalogPackage> AvailablePackages { get; } = [];
+    public ObservableCollection<CatalogPackage> UpdatePackages { get; } = [];
     public ObservableCollection<ServerItem> Servers { get; } = [];
     public ObservableCollection<LocalSite> Sites { get; } = [];
 
@@ -60,6 +68,7 @@ public sealed partial class MainViewModel : ObservableObject
         PortScanner portScanner,
         PackageCatalogService catalogService,
         PackageDownloaderService downloaderService,
+        ServerProcessManager processManager,
         AppSettings settings,
         List<PortInfo> initialPorts,
         CatalogManifest initialManifest,
@@ -69,6 +78,7 @@ public sealed partial class MainViewModel : ObservableObject
         _portScanner = portScanner;
         _catalogService = catalogService;
         _downloaderService = downloaderService;
+        _processManager = processManager;
         _settings = settings;
         _allPorts = initialPorts;
 
@@ -83,14 +93,26 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var s in settings.Servers) Servers.Add(s);
         foreach (var site in settings.Sites) Sites.Add(site);
 
-        LoadManifestIntoCollection(initialManifest);
+        LoadManifestIntoCollections(initialManifest);
+        ActiveCatalogTab = InstalledCount > 0 ? "Installed" : "Available";
         ApplyPortFilter();
     }
 
-    partial void OnSearchQueryChanged(string value) => ApplyPortFilter();
+    partial void OnSearchQueryChanged(string value)
+    {
+        ApplyPortFilter();
+        RebuildCatalogTabs();
+    }
 
     [RelayCommand]
     private void SelectSection(string section) => ActiveSection = section;
+
+    [RelayCommand]
+    private void SelectCatalogTab(string tab)
+    {
+        ActiveSection = "Servers";
+        ActiveCatalogTab = tab;
+    }
 
     [RelayCommand]
     private void SelectSettingsTab(string tab)
@@ -108,7 +130,7 @@ public sealed partial class MainViewModel : ObservableObject
         _settingsService.Save(_settings);
 
         var (manifest, _, msg) = await _catalogService.LoadCatalogAsync(_settings.CatalogUrl, _settings.PackagesDirectory);
-        LoadManifestIntoCollection(manifest);
+        LoadManifestIntoCollections(manifest);
         StatusBanner = msg;
     }
 
@@ -116,49 +138,99 @@ public sealed partial class MainViewModel : ObservableObject
     private void DownloadCatalogPackage(CatalogPackage? package)
     {
         if (package is null) return;
+        if (package.IsRunning)
+            _processManager.Stop(package);
+
         DownloadPackageRequested?.Invoke(package, PackagesDirectory, _downloaderService);
     }
 
     public void NotifyPackageInstalled(CatalogPackage package, string installedPath)
     {
-        PackageCatalogService.MarkInstalledPackages(CatalogPackages, PackagesDirectory);
-
-        // Refresh UI bindings
-        int idx = CatalogPackages.IndexOf(package);
-        if (idx >= 0)
-        {
-            CatalogPackages.RemoveAt(idx);
-            CatalogPackages.Insert(idx, package);
-        }
-
-        // Also register in Servers list if not already present
-        if (!Servers.Any(s => s.Name.Equals(package.Name, StringComparison.OrdinalIgnoreCase)))
-        {
-            var server = new ServerItem
-            {
-                Name = package.Name,
-                Version = package.Version,
-                Category = package.Category,
-                Port = package.DefaultPort,
-                ExecutablePath = Path.Combine(installedPath, package.ExecutableRelativePath),
-                IsInstalled = true,
-                Status = "Installed"
-            };
-            Servers.Add(server);
-            _settings.Servers.Add(server);
-            _settingsService.Save(_settings);
-        }
-
+        PackageCatalogService.MarkInstalledPackages(_allCatalogPackages, PackagesDirectory);
+        RebuildCatalogTabs();
+        ActiveCatalogTab = "Installed";
         StatusBanner = $"Installed {package.Name} v{package.Version} → {installedPath}";
     }
 
     [RelayCommand]
+    private async Task ToggleServerRunAsync(CatalogPackage? package)
+    {
+        if (package is null) return;
+
+        var (_, message) = package.IsRunning
+            ? _processManager.Stop(package)
+            : _processManager.Start(package);
+
+        StatusBanner = message;
+        RebuildCatalogTabs();
+        await RefreshPortsAsync();
+    }
+
+    [RelayCommand]
+    private void OpenServerConfig(CatalogPackage? package)
+    {
+        if (package is null) return;
+
+        string? configFile = _processManager.FindConfigFile(package);
+        if (configFile is not null)
+        {
+            Process.Start(new ProcessStartInfo("notepad.exe", $"\"{configFile}\"") { UseShellExecute = true });
+            StatusBanner = $"Opened config: {Path.GetFileName(configFile)}";
+        }
+        else
+        {
+            OpenServerFolder(package);
+            StatusBanner = $"No default config file found for {package.Name} — opened install folder.";
+        }
+    }
+
+    [RelayCommand]
+    private void OpenServerFolder(CatalogPackage? package)
+    {
+        if (package is null || string.IsNullOrWhiteSpace(package.InstalledDirectory)) return;
+        try
+        {
+            if (Directory.Exists(package.InstalledDirectory))
+                Process.Start(new ProcessStartInfo("explorer.exe", package.InstalledDirectory) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Could not open folder: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task UninstallPackageAsync(CatalogPackage? package)
+    {
+        if (package is null) return;
+
+        if (package.IsRunning)
+            _processManager.Stop(package);
+
+        try
+        {
+            string pkgBase = Path.Combine(PackagesDirectory, package.Id);
+            if (Directory.Exists(pkgBase))
+                Directory.Delete(pkgBase, recursive: true);
+
+            PackageCatalogService.MarkInstalledPackages(_allCatalogPackages, PackagesDirectory);
+            RebuildCatalogTabs();
+            await RefreshPortsAsync();
+            StatusBanner = $"Uninstalled {package.Name}.";
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Failed to uninstall {package.Name}: {ex.Message}";
+        }
+    }
+
+    public void ShutdownServers() => _processManager.StopAll();
+
+    [RelayCommand]
     private async Task RefreshPortsAsync()
     {
-        StatusBanner = "Scanning active Windows TCP ports...";
         _allPorts = await Task.Run(() => _portScanner.GetListeningPorts());
         ApplyPortFilter();
-        StatusBanner = $"Port scan complete — {_allPorts.Count} active listening ports detected.";
     }
 
     [RelayCommand]
@@ -290,28 +362,68 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(filePath)) return;
         string name = Path.GetFileNameWithoutExtension(filePath);
-        var server = new ServerItem
+        var manualPkg = new CatalogPackage
         {
+            Id = $"custom-{Guid.NewGuid():N}"[..12],
             Name = name,
             Version = "Manual",
             Category = "Custom",
-            Port = 8081,
-            ExecutablePath = filePath,
+            Description = $"Manually imported package from {filePath}",
+            DefaultPort = 8081,
+            ConfiguredPort = 8081,
             IsInstalled = true,
-            Status = "Installed"
+            InstalledVersion = "Manual",
+            InstalledDirectory = Path.GetDirectoryName(filePath) ?? string.Empty,
+            ResolvedExecutablePath = filePath
         };
-        Servers.Add(server);
-        _settings.Servers.Add(server);
-        _settingsService.Save(_settings);
+        _allCatalogPackages.Insert(0, manualPkg);
+        RebuildCatalogTabs();
+        ActiveCatalogTab = "Installed";
         StatusBanner = $"Imported manual package: {name}";
     }
 
-    private void LoadManifestIntoCollection(CatalogManifest manifest)
+    private void LoadManifestIntoCollections(CatalogManifest manifest)
     {
-        CatalogPackages.Clear();
-        foreach (var pkg in manifest.Packages)
-            CatalogPackages.Add(pkg);
+        _allCatalogPackages = manifest.Packages.ToList();
         CatalogUpdatedAt = string.IsNullOrWhiteSpace(manifest.UpdatedAt) ? "Bundled" : manifest.UpdatedAt;
+        RebuildCatalogTabs();
+    }
+
+    private void RebuildCatalogTabs()
+    {
+        InstalledPackages.Clear();
+        AvailablePackages.Clear();
+        UpdatePackages.Clear();
+
+        string q = SearchQuery.Trim();
+
+        foreach (var pkg in _allCatalogPackages)
+        {
+            pkg.IsRunning = _processManager.IsRunning(pkg.Id, out int pid);
+            pkg.RunningPid = pid;
+
+            bool matches = string.IsNullOrEmpty(q) ||
+                           pkg.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                           pkg.Category.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                           pkg.Description.Contains(q, StringComparison.OrdinalIgnoreCase);
+
+            if (!matches) continue;
+
+            if (pkg.IsInstalled)
+            {
+                InstalledPackages.Add(pkg);
+                if (pkg.HasUpdate)
+                    UpdatePackages.Add(pkg);
+            }
+            else
+            {
+                AvailablePackages.Add(pkg);
+            }
+        }
+
+        InstalledCount = _allCatalogPackages.Count(p => p.IsInstalled);
+        AvailableCount = _allCatalogPackages.Count(p => !p.IsInstalled);
+        UpdateCount = _allCatalogPackages.Count(p => p.HasUpdate);
     }
 
     private void ApplyPortFilter()

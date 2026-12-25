@@ -1,0 +1,175 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using BlackBoard.Core.Models;
+
+namespace BlackBoard.Core.Services;
+
+public sealed class ServerProcessManager
+{
+    private readonly ConcurrentDictionary<string, Process> _running = new(StringComparer.OrdinalIgnoreCase);
+
+    public bool IsRunning(string packageId, out int pid)
+    {
+        if (_running.TryGetValue(packageId, out var proc))
+        {
+            try
+            {
+                if (!proc.HasExited)
+                {
+                    pid = proc.Id;
+                    return true;
+                }
+            }
+            catch { }
+
+            _running.TryRemove(packageId, out _);
+        }
+
+        pid = 0;
+        return false;
+    }
+
+    public (bool Success, string Message) Start(CatalogPackage pkg)
+    {
+        if (IsRunning(pkg.Id, out int existingPid))
+            return (true, $"{pkg.Name} is already running (PID {existingPid}).");
+
+        if (string.IsNullOrWhiteSpace(pkg.ResolvedExecutablePath) || !File.Exists(pkg.ResolvedExecutablePath))
+            return (false, $"Executable not found for {pkg.Name}. Try reinstalling it.");
+
+        int port = pkg.ConfiguredPort > 0 ? pkg.ConfiguredPort : pkg.DefaultPort;
+        string workDir = Path.GetDirectoryName(pkg.ResolvedExecutablePath) ?? pkg.InstalledDirectory;
+        string args = BuildDefaultArguments(pkg.Id, port, workDir);
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = pkg.ResolvedExecutablePath,
+                Arguments = args,
+                WorkingDirectory = workDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+
+            var proc = Process.Start(psi);
+            if (proc is null)
+                return (false, $"Failed to start {pkg.Name}.");
+
+            proc.EnableRaisingEvents = true;
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+
+            _running[pkg.Id] = proc;
+            pkg.IsRunning = true;
+            pkg.RunningPid = proc.Id;
+
+            string portNote = port > 0 ? $" on port {port}" : string.Empty;
+            return (true, $"Started {pkg.Name}{portNote} (PID {proc.Id}).");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Could not start {pkg.Name}: {ex.Message}");
+        }
+    }
+
+    public (bool Success, string Message) Stop(CatalogPackage pkg)
+    {
+        if (!_running.TryRemove(pkg.Id, out var proc))
+        {
+            pkg.IsRunning = false;
+            pkg.RunningPid = 0;
+            return (true, $"{pkg.Name} is already stopped.");
+        }
+
+        try
+        {
+            if (pkg.Id.Equals("nginx", StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(pkg.ResolvedExecutablePath))
+            {
+                string workDir = Path.GetDirectoryName(pkg.ResolvedExecutablePath) ?? pkg.InstalledDirectory;
+                using var stopProc = Process.Start(new ProcessStartInfo
+                {
+                    FileName = pkg.ResolvedExecutablePath,
+                    Arguments = "-s stop",
+                    WorkingDirectory = workDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                stopProc?.WaitForExit(2000);
+            }
+
+            if (!proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+                proc.WaitForExit(3000);
+            }
+            proc.Dispose();
+
+            pkg.IsRunning = false;
+            pkg.RunningPid = 0;
+            return (true, $"Stopped {pkg.Name}.");
+        }
+        catch (Exception ex)
+        {
+            pkg.IsRunning = false;
+            pkg.RunningPid = 0;
+            return (false, $"Error stopping {pkg.Name}: {ex.Message}");
+        }
+    }
+
+    public void StopAll()
+    {
+        foreach (var kv in _running.ToArray())
+        {
+            if (_running.TryRemove(kv.Key, out var proc))
+            {
+                try
+                {
+                    if (!proc.HasExited) proc.Kill(entireProcessTree: true);
+                    proc.Dispose();
+                }
+                catch { }
+            }
+        }
+    }
+
+    public string? FindConfigFile(CatalogPackage pkg)
+    {
+        if (string.IsNullOrWhiteSpace(pkg.InstalledDirectory) || !Directory.Exists(pkg.InstalledDirectory))
+            return null;
+
+        string[] candidates =
+        [
+            "nginx.conf",
+            "php.ini",
+            "php.ini-development",
+            "my.ini",
+            "redis.windows.conf",
+            "Caddyfile",
+            "httpd.conf"
+        ];
+
+        foreach (var name in candidates)
+        {
+            var match = Directory.EnumerateFiles(pkg.InstalledDirectory, name, SearchOption.AllDirectories).FirstOrDefault();
+            if (match is not null) return match;
+        }
+
+        return null;
+    }
+
+    private static string BuildDefaultArguments(string id, int port, string workDir) => id.ToLowerInvariant() switch
+    {
+        "php-84" or "php-83" => $"-b 127.0.0.1:{(port > 0 ? port : 9000)}",
+        "caddy" => $"file-server --listen :{(port > 0 ? port : 80)}",
+        "mailpit" => $"--listen 127.0.0.1:{(port > 0 ? port : 8025)} --smtp 127.0.0.1:1025",
+        "pocketbase" => $"serve --http=127.0.0.1:{(port > 0 ? port : 8090)}",
+        "redis" => $"--port {(port > 0 ? port : 6379)}",
+        "meilisearch" => $"--http-addr 127.0.0.1:{(port > 0 ? port : 7700)}",
+        "minio" => $"server \"{Path.Combine(workDir, "data")}\" --address :{(port > 0 ? port : 9000)}",
+        _ => string.Empty
+    };
+}

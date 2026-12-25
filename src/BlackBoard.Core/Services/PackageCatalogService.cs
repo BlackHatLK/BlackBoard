@@ -22,8 +22,6 @@ public sealed class PackageCatalogService
         CancellationToken ct = default)
     {
         CatalogManifest? manifest = null;
-        bool fromRemote = false;
-        string sourceMessage;
 
         if (!string.IsNullOrWhiteSpace(catalogUrl) &&
             (catalogUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
@@ -35,15 +33,13 @@ public sealed class PackageCatalogService
                 manifest = JsonSerializer.Deserialize<CatalogManifest>(json);
                 if (manifest is not null && manifest.Packages.Count > 0)
                 {
-                    fromRemote = true;
-                    sourceMessage = $"Synced live catalog ({manifest.Packages.Count} packages) from GitHub Pages.";
                     MarkInstalledPackages(manifest.Packages, packagesDirectory);
-                    return (manifest, fromRemote, sourceMessage);
+                    return (manifest, true, $"Synced live catalog ({manifest.Packages.Count} packages) from GitHub Pages.");
                 }
             }
             catch
             {
-                // Fall back to local bundled catalog
+                // Fall back to bundled catalog
             }
         }
 
@@ -56,22 +52,66 @@ public sealed class PackageCatalogService
 
         manifest ??= new CatalogManifest();
         MarkInstalledPackages(manifest.Packages, packagesDirectory);
-        sourceMessage = $"Loaded bundled catalog ({manifest.Packages.Count} packages). Set your GitHub Pages URL in Settings for auto-updates.";
-        return (manifest, false, sourceMessage);
+        return (manifest, false, $"Loaded bundled catalog ({manifest.Packages.Count} packages).");
     }
 
     public static void MarkInstalledPackages(IEnumerable<CatalogPackage> packages, string packagesDirectory)
     {
         foreach (var pkg in packages)
         {
-            string targetDir = Path.Combine(packagesDirectory, pkg.Id, pkg.Version);
-            string exePath = string.IsNullOrWhiteSpace(pkg.ExecutableRelativePath)
-                ? targetDir
-                : Path.Combine(targetDir, pkg.ExecutableRelativePath);
+            if (pkg.ConfiguredPort <= 0)
+                pkg.ConfiguredPort = pkg.DefaultPort;
 
-            pkg.InstalledDirectory = targetDir;
-            pkg.IsInstalled = Directory.Exists(targetDir) &&
-                              (File.Exists(exePath) || Directory.EnumerateFiles(targetDir, "*", SearchOption.AllDirectories).Any());
+            string pkgBaseDir = Path.Combine(packagesDirectory, pkg.Id);
+            string exactDir = Path.Combine(pkgBaseDir, pkg.Version);
+
+            if (Directory.Exists(exactDir) && Directory.EnumerateFiles(exactDir, "*", SearchOption.AllDirectories).Any())
+            {
+                pkg.IsInstalled = true;
+                pkg.InstalledVersion = pkg.Version;
+                pkg.InstalledDirectory = exactDir;
+                pkg.ResolvedExecutablePath = ResolveExecutable(exactDir, pkg.ExecutableRelativePath);
+                continue;
+            }
+
+            // Check if any older version is installed under packages/<id>/<version>
+            if (Directory.Exists(pkgBaseDir))
+            {
+                var versionDirs = Directory.GetDirectories(pkgBaseDir)
+                    .Where(d => Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories).Any())
+                    .OrderByDescending(d => Directory.GetLastWriteTimeUtc(d))
+                    .ToList();
+
+                if (versionDirs.Count > 0)
+                {
+                    string latestInstalledDir = versionDirs[0];
+                    pkg.IsInstalled = true;
+                    pkg.InstalledVersion = Path.GetFileName(latestInstalledDir);
+                    pkg.InstalledDirectory = latestInstalledDir;
+                    pkg.ResolvedExecutablePath = ResolveExecutable(latestInstalledDir, pkg.ExecutableRelativePath);
+                    continue;
+                }
+            }
+
+            pkg.IsInstalled = false;
+            pkg.InstalledVersion = string.Empty;
+            pkg.InstalledDirectory = exactDir;
+            pkg.ResolvedExecutablePath = string.Empty;
         }
+    }
+
+    private static string ResolveExecutable(string installDir, string relativePath)
+    {
+        if (!string.IsNullOrWhiteSpace(relativePath))
+        {
+            string direct = Path.Combine(installDir, relativePath);
+            if (File.Exists(direct)) return direct;
+
+            string exeName = Path.GetFileName(relativePath);
+            var found = Directory.EnumerateFiles(installDir, exeName, SearchOption.AllDirectories).FirstOrDefault();
+            if (found is not null) return found;
+        }
+
+        return Directory.EnumerateFiles(installDir, "*.exe", SearchOption.AllDirectories).FirstOrDefault() ?? string.Empty;
     }
 }

@@ -29,6 +29,7 @@ public partial class MainWindow : Window
 
         SourceInitialized += MainWindow_SourceInitialized;
         Loaded += MainWindow_Loaded;
+        Closed += (_, _) => _viewModel.ShutdownServers();
     }
 
     private void MainWindow_SourceInitialized(object? sender, EventArgs e)

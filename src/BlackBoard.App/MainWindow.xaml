@@ -71,9 +71,11 @@
                                 <MenuItem Header="Exit" Click="Close_Click" />
                             </MenuItem>
                             <MenuItem Header="_Servers" Style="{StaticResource IdeMenuItemStyle}">
-                                <MenuItem Header="Open Server Catalog" Command="{Binding SelectSectionCommand}" CommandParameter="Servers" />
-                                <MenuItem Header="Sync GitHub Pages Catalog" Command="{Binding SyncCatalogCommand}" />
+                                <MenuItem Header="Installed Servers" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Installed" />
+                                <MenuItem Header="Available Servers" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Available" />
+                                <MenuItem Header="Server Updates" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Updates" />
                                 <Separator />
+                                <MenuItem Header="Sync GitHub Pages Catalog" Command="{Binding SyncCatalogCommand}" />
                                 <MenuItem Header="Refresh Active Ports" Command="{Binding RefreshPortsCommand}" />
                             </MenuItem>
                             <MenuItem Header="_Sites" Style="{StaticResource IdeMenuItemStyle}">
@@ -180,11 +182,34 @@
 
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel>
-                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Servers">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="📁" Foreground="#F59E0B" FontSize="11.5" Margin="0,0,7,0" />
-                                        <TextBlock Text="Server Catalog" />
-                                    </StackPanel>
+                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Installed">
+                                    <DockPanel Width="168">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="📁" Foreground="#F59E0B" FontSize="11.5" Margin="0,0,7,0" />
+                                            <TextBlock Text="Installed Servers" />
+                                        </StackPanel>
+                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding InstalledCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    </DockPanel>
+                                </Button>
+
+                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Available">
+                                    <DockPanel Width="168">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="↓" Foreground="{DynamicResource AccentBrush}" FontWeight="Bold" FontSize="11.5" Margin="3,0,9,0" />
+                                            <TextBlock Text="Available Catalog" />
+                                        </StackPanel>
+                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding AvailableCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    </DockPanel>
+                                </Button>
+
+                                <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Updates">
+                                    <DockPanel Width="168">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="↑" Foreground="{DynamicResource WarningBrush}" FontWeight="Bold" FontSize="11.5" Margin="3,0,9,0" />
+                                            <TextBlock Text="Server Updates" />
+                                        </StackPanel>
+                                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding UpdateCount}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    </DockPanel>
                                 </Button>
 
                                 <Button Style="{StaticResource SidebarNavButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Ports">
@@ -243,7 +268,7 @@
                 <!-- 3. Main Document / Workspace Panel -->
                 <Grid Grid.Column="2" Margin="16,12,16,12">
 
-                    <!-- VIEW 1: SERVERS & GITHUB PAGES AUTO-DOWNLOAD CATALOG -->
+                    <!-- VIEW 1: SERVERS CATALOG (INSTALLED / AVAILABLE / UPDATES) -->
                     <Grid>
                         <Grid.Style>
                             <Style TargetType="Grid">
@@ -257,72 +282,235 @@
                         </Grid.Style>
 
                         <DockPanel>
-                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                                <StackPanel>
-                                    <TextBlock Text="Server &amp; Runtime Package Catalog" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="{Binding CatalogUpdatedAt, StringFormat='Auto-updating GitHub Pages feed • Last updated: {0}'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <DockPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="Server &amp; Runtime Manager" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding CatalogUpdatedAt, StringFormat='GitHub Pages auto-updating catalog • Last updated: {0}'}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <Button Content="↻ Sync Catalog" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SyncCatalogCommand}" Margin="0,0,6,0" />
+                                        <Button Content="📦 Import Manual .zip" Style="{StaticResource SubtleButtonStyle}" Click="ImportPackage_Click" />
+                                    </StackPanel>
+                                </DockPanel>
+
+                                <!-- Catalog Sub-Tabs: Installed | Available | Updates -->
+                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                    <Button Style="{StaticResource SubtleButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Installed" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding InstalledCount, StringFormat='Installed ({0})'}" />
+                                    </Button>
+                                    <Button Style="{StaticResource SubtleButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Available" Margin="0,0,6,0">
+                                        <TextBlock Text="{Binding AvailableCount, StringFormat='Available ({0})'}" />
+                                    </Button>
+                                    <Button Style="{StaticResource SubtleButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Updates">
+                                        <TextBlock Text="{Binding UpdateCount, StringFormat='Updates ({0})'}" />
+                                    </Button>
                                 </StackPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Button Content="↻ Sync Catalog" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SyncCatalogCommand}" Margin="0,0,6,0" />
-                                    <Button Content="📦 Import Manual .zip" Style="{StaticResource SubtleButtonStyle}" Click="ImportPackage_Click" />
-                                </StackPanel>
-                            </DockPanel>
+                            </StackPanel>
 
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <ItemsControl ItemsSource="{Binding CatalogPackages}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Background="{DynamicResource CardBgBrush}"
-                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="6"
-                                                    Padding="12,9"
-                                                    Margin="0,0,0,6">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="85" />
-                                                        <ColumnDefinition Width="95" />
-                                                        <ColumnDefinition Width="125" />
-                                                    </Grid.ColumnDefinitions>
+                            <Grid>
+                                <!-- SUB-TAB A: INSTALLED SERVERS (START / STOP / PORT / CONFIG / UNINSTALL) -->
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer.Style>
+                                        <Style TargetType="ScrollViewer">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveCatalogTab}" Value="Installed">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ScrollViewer.Style>
 
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                            <TextBlock Text="{Binding Version, StringFormat='  v{0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
-                                                            <Border Background="{DynamicResource InputBgBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
-                                                                <TextBlock Text="{Binding Category}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                            </Border>
-                                                        </StackPanel>
-                                                        <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
-                                                    </StackPanel>
+                                    <StackPanel>
+                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="16" Margin="0,0,0,8">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding InstalledCount}" Value="0">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <TextBlock Text="No servers installed yet" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock Text="Switch to the Available tab to download Nginx, PHP, MariaDB, Mailpit, or any other server with one click." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,10" />
+                                                <Button Content="Browse Available Servers →" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" Command="{Binding SelectCatalogTabCommand}" CommandParameter="Available" />
+                                            </StackPanel>
+                                        </Border>
 
-                                                    <TextBlock Grid.Column="1"
-                                                               Text="{Binding DefaultPort, StringFormat='Port {0}'}"
-                                                               VerticalAlignment="Center"
-                                                               FontSize="11.5"
-                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                        <ItemsControl ItemsSource="{Binding InstalledPackages}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource CardBgBrush}"
+                                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="6"
+                                                            Padding="12,9"
+                                                            Margin="0,0,0,6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="92" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
 
-                                                    <Border Grid.Column="2"
-                                                            Background="{DynamicResource SuccessBgBrush}"
-                                                            CornerRadius="4"
-                                                            Padding="7,2"
-                                                            HorizontalAlignment="Left"
-                                                            VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding StatusLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                    <TextBlock Text="{Binding InstalledVersion, StringFormat='  v{0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+                                                                    <Border Background="{DynamicResource SuccessBgBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
+                                                                        <TextBlock Text="{Binding RunStateLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                                    </Border>
+                                                                </StackPanel>
+                                                                <TextBlock Text="{Binding InstalledDirectory}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
+                                                            </StackPanel>
+
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="Port" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,5,0" />
+                                                                <TextBox Text="{Binding ConfiguredPort, UpdateSourceTrigger=PropertyChanged}" Width="54" Style="{StaticResource ModernTextBoxStyle}" />
+                                                            </StackPanel>
+
+                                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                                <Button Content="{Binding StartStopButtonText}" Style="{StaticResource AccentButtonStyle}"
+                                                                        Command="{Binding DataContext.ToggleServerRunCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                                <Button Content="Config" Style="{StaticResource SubtleButtonStyle}"
+                                                                        Command="{Binding DataContext.OpenServerConfigCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                                <Button Content="Folder" Style="{StaticResource SubtleButtonStyle}"
+                                                                        Command="{Binding DataContext.OpenServerFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                                <Button Content="Remove" Style="{StaticResource DangerButtonStyle}"
+                                                                        Command="{Binding DataContext.UninstallPackageCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" />
+                                                            </StackPanel>
+                                                        </Grid>
                                                     </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
 
-                                                    <Button Grid.Column="3"
-                                                            Content="↓ Download"
-                                                            Style="{StaticResource AccentButtonStyle}"
-                                                            Command="{Binding DataContext.DownloadCatalogPackageCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                            CommandParameter="{Binding}" />
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
+                                <!-- SUB-TAB B: AVAILABLE SERVERS TO DOWNLOAD -->
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer.Style>
+                                        <Style TargetType="ScrollViewer">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveCatalogTab}" Value="Available">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ScrollViewer.Style>
+
+                                    <ItemsControl ItemsSource="{Binding AvailablePackages}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource CardBgBrush}"
+                                                        BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="6"
+                                                        Padding="12,9"
+                                                        Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="80" />
+                                                            <ColumnDefinition Width="115" />
+                                                        </Grid.ColumnDefinitions>
+
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <TextBlock Text="{Binding Version, StringFormat='  v{0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+                                                                <Border Background="{DynamicResource InputBgBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
+                                                                    <TextBlock Text="{Binding Category}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                                </Border>
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding Description}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                                        </StackPanel>
+
+                                                        <TextBlock Grid.Column="1" Text="{Binding DefaultPort, StringFormat='Port {0}'}" VerticalAlignment="Center" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" />
+
+                                                        <Button Grid.Column="2"
+                                                                Content="↓ Download"
+                                                                Style="{StaticResource AccentButtonStyle}"
+                                                                Command="{Binding DataContext.DownloadCatalogPackageCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+
+                                <!-- SUB-TAB C: SERVER UPDATES -->
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <ScrollViewer.Style>
+                                        <Style TargetType="ScrollViewer">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveCatalogTab}" Value="Updates">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ScrollViewer.Style>
+
+                                    <StackPanel>
+                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="16" Margin="0,0,0,8">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding UpdateCount}" Value="0">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel>
+                                                <TextBlock Text="✓ All installed servers are up to date" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                <TextBlock Text="Click Sync Catalog anytime to check your GitHub Pages feed for newer releases." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <ItemsControl ItemsSource="{Binding UpdatePackages}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource CardBgBrush}"
+                                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="6"
+                                                            Padding="12,9"
+                                                            Margin="0,0,0,6">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="125" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                                <TextBlock FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0">
+                                                                    <Run Text="Installed: v" /><Run Text="{Binding InstalledVersion}" /><Run Text="  →  Latest: v" /><Run Text="{Binding Version}" Foreground="{DynamicResource AccentBrush}" />
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                            <Button Grid.Column="1" Content="↑ Update Now" Style="{StaticResource AccentButtonStyle}"
+                                                                    Command="{Binding DataContext.DownloadCatalogPackageCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
                         </DockPanel>
                     </Grid>
 

@@ -50,8 +50,37 @@ public sealed class CatalogPackage
     public bool IsInstalled { get; set; }
 
     [JsonIgnore]
+    public string InstalledVersion { get; set; } = string.Empty;
+
+    [JsonIgnore]
     public string InstalledDirectory { get; set; } = string.Empty;
 
     [JsonIgnore]
-    public string StatusLabel => IsInstalled ? "Installed" : "Available";
+    public string ResolvedExecutablePath { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public int ConfiguredPort { get; set; }
+
+    [JsonIgnore]
+    public bool IsRunning { get; set; }
+
+    [JsonIgnore]
+    public int RunningPid { get; set; }
+
+    [JsonIgnore]
+    public bool HasUpdate => IsInstalled &&
+                             !string.IsNullOrWhiteSpace(InstalledVersion) &&
+                             !string.Equals(InstalledVersion, Version, StringComparison.OrdinalIgnoreCase) &&
+                             !string.Equals(Version, "latest", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public string RunStateLabel => IsRunning ? $"Running (PID {RunningPid})" : "Stopped";
+
+    [JsonIgnore]
+    public string StartStopButtonText => IsRunning ? "■ Stop" : "▶ Start";
+
+    [JsonIgnore]
+    public string StatusLabel => IsInstalled
+        ? (HasUpdate ? $"Update v{Version}" : $"v{InstalledVersion}")
+        : "Available";
 }
