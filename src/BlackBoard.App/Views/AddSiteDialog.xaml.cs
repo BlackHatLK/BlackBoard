@@ -13,15 +13,17 @@ public partial class AddSiteDialog : Window
     private readonly string _defaultWwwRoot;
     private string _selectedFaviconPath = string.Empty;
     private bool _customRootEdited;
+    private bool _isInitialized;
 
     public LocalSite? CreatedSite { get; private set; }
 
     public AddSiteDialog(string defaultWwwRoot)
     {
-        InitializeComponent();
         _defaultWwwRoot = string.IsNullOrWhiteSpace(defaultWwwRoot) ? @"C:\www" : defaultWwwRoot;
+        InitializeComponent();
         DocumentRootBox.Text = Path.Combine(_defaultWwwRoot, "myproject");
         DocumentRootBox.TextChanged += (_, _) => _customRootEdited = true;
+        _isInitialized = true;
         UpdatePreviewUrl(this, null);
     }
 
@@ -78,7 +80,7 @@ public partial class AddSiteDialog : Window
 
     private void UpdatePreviewUrl(object sender, RoutedEventArgs? e)
     {
-        if (LivePreviewUrlText is null || DomainNameBox is null) return;
+        if (!_isInitialized || LivePreviewUrlText is null || DomainNameBox is null) return;
 
         string clean = NormalizeSlug(DomainNameBox.Text);
         if (string.IsNullOrEmpty(clean)) clean = "myproject";

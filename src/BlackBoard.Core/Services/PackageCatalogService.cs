@@ -6,9 +6,15 @@ namespace BlackBoard.Core.Services;
 
 public sealed class PackageCatalogService
 {
-    private static readonly HttpClient Http = new()
+    private static readonly HttpClient Http = new(new SocketsHttpHandler
     {
-        Timeout = TimeSpan.FromSeconds(12)
+        ConnectTimeout = TimeSpan.FromSeconds(10),
+        AllowAutoRedirect = true
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(15),
+        DefaultRequestVersion = System.Net.HttpVersion.Version11,
+        DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
     };
 
     static PackageCatalogService()

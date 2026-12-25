@@ -1,6 +1,10 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using BlackBoard.Core.Models;
 
 namespace BlackBoard.Core.Services;
@@ -14,14 +18,54 @@ public sealed record DownloadProgressInfo(
 
 public sealed class PackageDownloaderService
 {
-    private static readonly HttpClient Http = new()
-    {
-        Timeout = TimeSpan.FromMinutes(15)
-    };
+    private static readonly HttpClient Http = CreateReliableClient();
 
-    static PackageDownloaderService()
+    private static HttpClient CreateReliableClient()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("ElevantTech-BlackBoard/0.1");
+        var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 10,
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+            ConnectTimeout = TimeSpan.FromSeconds(15),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            SslOptions = new SslClientAuthenticationOptions
+            {
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+            },
+            ConnectCallback = async (context, ct) =>
+            {
+                // Prefer IPv4 to avoid broken IPv6 routes / TLS resets on some ISPs
+                var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, AddressFamily.InterNetwork, ct);
+                if (addresses.Length == 0)
+                    addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, ct);
+
+                var socket = new Socket(addresses[0].AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+                {
+                    NoDelay = true
+                };
+
+                try
+                {
+                    await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, ct);
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                    throw;
+                }
+            }
+        };
+
+        var client = new HttpClient(handler)
+        {
+            Timeout = TimeSpan.FromMinutes(15),
+            DefaultRequestVersion = HttpVersion.Version11,
+            DefaultVersionPolicy = HttpVersionPolicy.RequestVersionExact
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ElevantTech-BlackBoard/0.1");
+        return client;
     }
 
     public async Task<string> DownloadAndInstallAsync(
@@ -39,15 +83,46 @@ public sealed class PackageDownloaderService
 
         try
         {
-            progress.Report(new DownloadProgressInfo("Connecting to server...", 0, 0, null, 0));
+            HttpResponseMessage? response = null;
+            Exception? lastError = null;
 
-            using var response = await Http.GetAsync(package.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
-            response.EnsureSuccessStatusCode();
-
-            long? totalBytes = response.Content.Headers.ContentLength;
-            await using var contentStream = await response.Content.ReadAsStreamAsync(ct);
-            await using (var fileStream = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+            for (int attempt = 1; attempt <= 3; attempt++)
             {
+                ct.ThrowIfCancellationRequested();
+                progress.Report(new DownloadProgressInfo(
+                    attempt == 1 ? "Connecting to server..." : $"Retrying connection ({attempt}/3)...",
+                    0, 0, null, 0));
+
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, package.DownloadUrl)
+                    {
+                        Version = HttpVersion.Version11,
+                        VersionPolicy = HttpVersionPolicy.RequestVersionExact
+                    };
+
+                    response = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                    response.EnsureSuccessStatusCode();
+                    break;
+                }
+                catch (Exception ex) when (attempt < 3 && !ct.IsCancellationRequested)
+                {
+                    lastError = ex;
+                    response?.Dispose();
+                    response = null;
+                    await Task.Delay(800 * attempt, ct);
+                }
+            }
+
+            if (response is null)
+                throw lastError ?? new HttpRequestException("Could not connect to download server.");
+
+            using (response)
+            {
+                long? totalBytes = response.Content.Headers.ContentLength;
+                await using var contentStream = await response.Content.ReadAsStreamAsync(ct);
+                await using var fileStream = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
+
                 var buffer = new byte[81920];
                 long totalRead = 0;
                 var sw = Stopwatch.StartNew();
@@ -76,7 +151,7 @@ public sealed class PackageDownloaderService
             }
 
             ct.ThrowIfCancellationRequested();
-            progress.Report(new DownloadProgressInfo("Extracting files...", 90, 0, totalBytes, 0));
+            progress.Report(new DownloadProgressInfo("Extracting files...", 90, 0, null, 0));
 
             if (Directory.Exists(installDir))
                 Directory.Delete(installDir, recursive: true);
@@ -98,7 +173,7 @@ public sealed class PackageDownloaderService
             package.IsInstalled = true;
             package.InstalledDirectory = installDir;
 
-            progress.Report(new DownloadProgressInfo("Installed successfully!", 100, totalBytes ?? 0, totalBytes, 0));
+            progress.Report(new DownloadProgressInfo("Installed successfully!", 100, 0, null, 0));
             return installDir;
         }
         finally
