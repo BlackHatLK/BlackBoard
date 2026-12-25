@@ -136,11 +136,17 @@ public sealed class CloudflareTunnelService : IDisposable
 
         if (string.IsNullOrEmpty(ActivePublicUrl))
         {
-            var match = TunnelUrlRegex.Match(line);
-            if (match.Success)
+            foreach (Match match in TunnelUrlRegex.Matches(line))
             {
-                ActivePublicUrl = match.Value;
+                string candidate = match.Value;
+                // Skip Cloudflare's internal API endpoint (which returns HTTP 405 Method Not Allowed)
+                if (candidate.Equals("https://api.trycloudflare.com", StringComparison.OrdinalIgnoreCase) ||
+                    candidate.Equals("https://update.trycloudflare.com", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                ActivePublicUrl = candidate;
                 PublicUrlReady?.Invoke(ActivePublicUrl);
+                break;
             }
         }
     }

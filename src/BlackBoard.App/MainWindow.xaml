@@ -150,16 +150,35 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 1. Streamlined Far-Left Activity Rail (Dashboard, Code Explorer, Browser) -->
+                <!-- 1. Streamlined Far-Left Activity Rail (Crisp Vector Icons) -->
                 <Border Grid.Column="0"
                         Background="{DynamicResource TopBarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,1,0"
                         Padding="4,8">
                     <StackPanel HorizontalAlignment="Center">
-                        <Button Content="⊞" ToolTip="Main Dashboard (Sites, Servers &amp; Ports)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard" />
-                        <Button Content="📁" ToolTip="Code Explorer &amp; IDE Editor" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding OpenCodeExplorerCommand}" />
-                        <Button Content="🌐" ToolTip="In-App Browser + DevTools (F12)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser" />
+                        <!-- Dashboard Grid Icon -->
+                        <Button ToolTip="Main Dashboard (Sites, Servers &amp; Ports)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard">
+                            <Path Width="16" Height="16" Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
+                        </Button>
+                        <!-- VS Code Explorer Files Icon -->
+                        <Button ToolTip="Code Explorer &amp; IDE Editor" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding OpenCodeExplorerCommand}">
+                            <Path Width="16" Height="16" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.7"
+                                  Fill="Transparent"
+                                  Data="M8,3 H15 L20,8 V21 H8 Z M15,3 V8 H20 M4,7 V21 H14" />
+                        </Button>
+                        <!-- In-App Browser Globe Icon -->
+                        <Button ToolTip="In-App Browser + DevTools (F12)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser">
+                            <Path Width="16" Height="16" Stretch="Uniform"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.7"
+                                  Fill="Transparent"
+                                  Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 M2,12 H22 M12,2 A15,15 0 0,1 12,22 A15,15 0 0,1 12,2" />
+                        </Button>
                     </StackPanel>
                 </Border>
 
@@ -321,26 +340,53 @@
                                 </Grid>
                             </StackPanel>
 
-                            <!-- VS Code-style File Tree with Custom Dark/Light Selection Template -->
-                            <TreeView ItemsSource="{Binding SiteFileTree}"
+                            <!-- VS Code-style File Tree with Right-Click Context Menu -->
+                            <TreeView x:Name="CodeFileTreeView"
+                                      ItemsSource="{Binding SiteFileTree}"
                                       Background="Transparent"
                                       BorderThickness="0"
                                       ItemContainerStyle="{StaticResource VsCodeTreeViewItemStyle}"
-                                      SelectedItemChanged="FileTree_SelectedItemChanged">
+                                      SelectedItemChanged="FileTree_SelectedItemChanged"
+                                      PreviewMouseRightButtonDown="FileTree_PreviewMouseRightButtonDown">
+                                <TreeView.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="New File..." Command="{Binding BeginNewFileCommand}" />
+                                        <MenuItem Header="New Folder..." Command="{Binding BeginNewFolderCommand}" />
+                                        <Separator />
+                                        <MenuItem Header="Rename" Command="{Binding BeginRenameExplorerItemCommand}" />
+                                        <MenuItem Header="Duplicate" Command="{Binding DuplicateExplorerItemCommand}" />
+                                        <MenuItem Header="Delete" Command="{Binding DeleteExplorerItemCommand}" />
+                                        <Separator />
+                                        <MenuItem Header="Reveal in File Explorer" Command="{Binding RevealExplorerItemCommand}" />
+                                        <MenuItem Header="Copy Path" Command="{Binding CopyExplorerPathCommand}" />
+                                        <MenuItem Header="Copy Relative Path" Command="{Binding CopyExplorerRelativePathCommand}" />
+                                    </ContextMenu>
+                                </TreeView.ContextMenu>
                                 <TreeView.ItemTemplate>
                                     <HierarchicalDataTemplate ItemsSource="{Binding Children}">
                                         <StackPanel Orientation="Horizontal" Margin="0,1">
+                                            <!-- File Type Badge (Hidden for folders so folders match VS Code's clean chevron look) -->
                                             <Border Background="{DynamicResource InputBgBrush}"
                                                     BorderBrush="{DynamicResource BorderSubtleBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="3"
-                                                    MinWidth="26"
-                                                    Padding="3,1"
+                                                    MinWidth="24"
+                                                    Padding="3,0.5"
                                                     Margin="0,0,7,0"
                                                     VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsDirectory}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
                                                 <TextBlock Text="{Binding BadgeText}"
                                                            FontFamily="Consolas"
-                                                           FontSize="9"
+                                                           FontSize="8.5"
                                                            FontWeight="Bold"
                                                            Foreground="{Binding BadgeColor}"
                                                            HorizontalAlignment="Center" />
@@ -415,27 +461,75 @@
                                     </Border>
                                 </UniformGrid>
 
-                                <!-- Local Sites Quick List -->
+                                <!-- Local Sites Quick List (Modern Cards with Favicon & Stack Pills) -->
                                 <TextBlock Text="LOCAL WEBSITES" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6" />
                                 <ItemsControl ItemsSource="{Binding Sites}" Margin="0,0,0,14">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="11,8" Margin="0,0,0,5">
-                                                <DockPanel>
-                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="11,9" Margin="0,0,0,6">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <!-- Site Favicon / Monogram Icon -->
+                                                    <Border Grid.Column="0"
+                                                            Width="34" Height="34"
+                                                            CornerRadius="7"
+                                                            Background="{DynamicResource InputBgBrush}"
+                                                            BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                            BorderThickness="1"
+                                                            Margin="0,0,11,0"
+                                                            VerticalAlignment="Center">
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding InitialLetter}"
+                                                                       FontSize="15"
+                                                                       FontWeight="Bold"
+                                                                       FontStyle="Italic"
+                                                                       Foreground="{DynamicResource AccentBrush}"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                            <Image Source="{Binding FaviconPath}" Width="22" Height="22" Stretch="Uniform">
+                                                                <Image.Style>
+                                                                    <Style TargetType="Image">
+                                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding HasFavicon}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Image.Style>
+                                                            </Image>
+                                                        </Grid>
+                                                    </Border>
+
+                                                    <!-- Domain & Stack Badges -->
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Domain}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                            <Border Background="{DynamicResource SuccessBgBrush}" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
+                                                                <TextBlock Text="{Binding PreviewUrl}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                            </Border>
+                                                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="6,0,0,0">
+                                                                <TextBlock Text="{Binding Runtime}" FontSize="10" Foreground="{DynamicResource AccentBrush}" />
+                                                            </Border>
+                                                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="5,0,0,0">
+                                                                <TextBlock Text="{Binding Database}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding DocumentRoot}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
+                                                    </StackPanel>
+
+                                                    <!-- Quick Actions -->
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Button Content="Code" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteInCodeEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Preview" Style="{StaticResource AccentButtonStyle}" Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Share" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteLiveShareCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                                     </StackPanel>
-                                                    <StackPanel VerticalAlignment="Center">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding Domain}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                            <TextBlock Text="{Binding Runtime, StringFormat='  •  {0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
-                                                            <TextBlock Text="{Binding Database, StringFormat='  •  {0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" />
-                                                        </StackPanel>
-                                                        <TextBlock Text="{Binding DocumentRoot}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,2,0,0" />
-                                                    </StackPanel>
-                                                </DockPanel>
+                                                </Grid>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -944,7 +1038,20 @@
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                                         <Button Content="Preview" Style="{StaticResource AccentButtonStyle}" Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Share" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteLiveShareCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
-                                                        <Button Content="SSL" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.ToggleSiteSslCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                        <Button Content="{Binding SslButtonText}" Command="{Binding DataContext.ToggleSiteSslCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding SslEnabled}" Value="True">
+                                                                            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                                                            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
+                                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
                                                         <Button Content="Folder" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Remove" Style="{StaticResource DangerButtonStyle}" Command="{Binding DataContext.RemoveLocalSiteCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
                                                     </StackPanel>

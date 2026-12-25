@@ -503,7 +503,33 @@
         </Setter>
     </Style>
 
-    <!-- VS Code-Style TreeViewItem (Fixes white selection box) -->
+    <!-- Themed Right-Click ContextMenu (VS Code Style) -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="HasDropShadow" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="6"
+                            MinWidth="185"
+                            Padding="2,4"
+                            Margin="4">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.38" Color="#000000" />
+                        </Border.Effect>
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- VS Code-Style TreeViewItem (Clean thin chevron, full-width hover & selection) -->
     <Style x:Key="VsCodeTreeViewItemStyle" TargetType="TreeViewItem">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -516,8 +542,8 @@
                         <Border x:Name="RowBd"
                                 Background="{TemplateBinding Background}"
                                 CornerRadius="4"
-                                Padding="4,3"
-                                Margin="0,1"
+                                Padding="3,3"
+                                Margin="0,0.5"
                                 Cursor="Hand">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -534,15 +560,18 @@
                                         <ControlTemplate TargetType="ToggleButton">
                                             <Border Background="Transparent" Width="14" Height="14">
                                                 <TextBlock x:Name="Arrow"
-                                                           Text="▸"
-                                                           FontSize="10"
+                                                           Text="›"
+                                                           FontSize="13"
+                                                           FontWeight="SemiBold"
                                                            Foreground="{DynamicResource TextMutedBrush}"
                                                            HorizontalAlignment="Center"
-                                                           VerticalAlignment="Center" />
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,-2,0,0" />
                                             </Border>
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Arrow" Property="Text" Value="▾" />
+                                                    <Setter TargetName="Arrow" Property="Text" Value="⌄" />
+                                                    <Setter TargetName="Arrow" Property="Margin" Value="0,-5,0,0" />
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>
@@ -556,7 +585,7 @@
                             </Grid>
                         </Border>
 
-                        <ItemsPresenter x:Name="ItemsHost" Margin="14,0,0,0" />
+                        <ItemsPresenter x:Name="ItemsHost" Margin="12,0,0,0" />
                     </StackPanel>
 
                     <ControlTemplate.Triggers>

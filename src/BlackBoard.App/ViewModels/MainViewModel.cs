@@ -66,10 +66,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _editorLineNumbers = "1";
     [ObservableProperty] private bool _isEditorDirty;
     [ObservableProperty] private string _newCodeFileName = string.Empty;
-    [ObservableProperty] private string _newItemMode = string.Empty; // "", "File", "Folder"
+    [ObservableProperty] private string _newItemMode = string.Empty; // "", "File", "Folder", "Rename"
     [ObservableProperty] private string _selectedExplorerFolder = string.Empty;
+    [ObservableProperty] private FileTreeNode? _selectedExplorerNode;
     public bool IsCreatingExplorerItem => !string.IsNullOrEmpty(NewItemMode);
-    public string NewItemPlaceholder => NewItemMode == "Folder" ? "folder-name" : "filename.php";
+    public string NewItemPlaceholder => NewItemMode switch
+    {
+        "Folder" => "folder-name",
+        "Rename" => "new-name",
+        _ => "filename.php"
+    };
 
     private bool _isLoadingEditorFile;
     private LocalSite? _pendingSilentShareSite;
@@ -290,6 +296,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void SelectExplorerNode(FileTreeNode? node)
     {
+        SelectedExplorerNode = node;
         if (node is null) return;
         SelectedExplorerFolder = node.IsDirectory
             ? node.FullPath
@@ -297,6 +304,109 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (!node.IsDirectory && File.Exists(node.FullPath))
             LoadFileIntoEditor(node.FullPath);
+    }
+
+    [RelayCommand]
+    private void BeginRenameExplorerItem(FileTreeNode? node)
+    {
+        var target = node ?? SelectedExplorerNode;
+        if (target is null) return;
+        SelectedExplorerNode = target;
+        NewCodeFileName = target.Name;
+        NewItemMode = "Rename";
+    }
+
+    [RelayCommand]
+    private void DuplicateExplorerItem(FileTreeNode? node)
+    {
+        var target = node ?? SelectedExplorerNode;
+        if (target is null || target.IsDirectory || !File.Exists(target.FullPath)) return;
+
+        try
+        {
+            string dir = Path.GetDirectoryName(target.FullPath) ?? string.Empty;
+            string stem = Path.GetFileNameWithoutExtension(target.FullPath);
+            string ext = Path.GetExtension(target.FullPath);
+            string copyPath = Path.Combine(dir, $"{stem}-copy{ext}");
+            int n = 2;
+            while (File.Exists(copyPath))
+                copyPath = Path.Combine(dir, $"{stem}-copy{n++}{ext}");
+
+            File.Copy(target.FullPath, copyPath);
+            LoadCodeSiteTree();
+            LoadFileIntoEditor(copyPath);
+            StatusBanner = $"Duplicated {target.Name} → {Path.GetFileName(copyPath)}";
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Duplicate failed: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void DeleteExplorerItem(FileTreeNode? node)
+    {
+        var target = node ?? SelectedExplorerNode;
+        if (target is null) return;
+
+        try
+        {
+            if (target.IsDirectory && Directory.Exists(target.FullPath))
+                Directory.Delete(target.FullPath, recursive: true);
+            else if (File.Exists(target.FullPath))
+                File.Delete(target.FullPath);
+
+            if (OpenFilePath.Equals(target.FullPath, StringComparison.OrdinalIgnoreCase))
+            {
+                OpenFilePath = string.Empty;
+                OpenFileName = "No file selected";
+            }
+
+            SelectedExplorerNode = null;
+            LoadCodeSiteTree();
+            StatusBanner = $"Deleted {target.Name}.";
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Delete failed: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void RevealExplorerItem(FileTreeNode? node)
+    {
+        var target = node ?? SelectedExplorerNode;
+        string? path = target?.FullPath ?? SelectedCodeSite?.DocumentRoot;
+        if (string.IsNullOrWhiteSpace(path)) return;
+
+        try
+        {
+            string arg = File.Exists(path) ? $"/select,\"{path}\"" : $"\"{path}\"";
+            Process.Start(new ProcessStartInfo("explorer.exe", arg) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Could not reveal in Explorer: {ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private void CopyExplorerPath(FileTreeNode? node)
+    {
+        var target = node ?? SelectedExplorerNode;
+        if (target is null) return;
+        Clipboard.SetText(target.FullPath);
+        StatusBanner = $"Copied path: {target.FullPath}";
+    }
+
+    [RelayCommand]
+    private void CopyExplorerRelativePath(FileTreeNode? node)
+    {
+        var target = node ?? SelectedExplorerNode;
+        if (target is null || SelectedCodeSite is null) return;
+        string rel = Path.GetRelativePath(SelectedCodeSite.DocumentRoot, target.FullPath);
+        Clipboard.SetText(rel);
+        StatusBanner = $"Copied relative path: {rel}";
     }
 
     [RelayCommand]
@@ -316,16 +426,31 @@ public sealed partial class MainViewModel : ObservableObject
 
         try
         {
-            Directory.CreateDirectory(baseDir);
-            string target = Path.Combine(baseDir, name.Replace('/', Path.DirectorySeparatorChar));
-
-            if (NewItemMode == "Folder")
+            if (NewItemMode == "Rename" && SelectedExplorerNode is not null)
             {
+                string parentDir = Path.GetDirectoryName(SelectedExplorerNode.FullPath) ?? baseDir;
+                string newPath = Path.Combine(parentDir, name);
+                if (SelectedExplorerNode.IsDirectory)
+                    Directory.Move(SelectedExplorerNode.FullPath, newPath);
+                else
+                {
+                    File.Move(SelectedExplorerNode.FullPath, newPath);
+                    if (OpenFilePath.Equals(SelectedExplorerNode.FullPath, StringComparison.OrdinalIgnoreCase))
+                        LoadFileIntoEditor(newPath);
+                }
+                StatusBanner = $"Renamed to '{name}'.";
+            }
+            else if (NewItemMode == "Folder")
+            {
+                Directory.CreateDirectory(baseDir);
+                string target = Path.Combine(baseDir, name.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(target);
                 StatusBanner = $"Created folder '{name}' in {SelectedCodeSite.Domain}.";
             }
             else
             {
+                Directory.CreateDirectory(baseDir);
+                string target = Path.Combine(baseDir, name.Replace('/', Path.DirectorySeparatorChar));
                 string? parent = Path.GetDirectoryName(target);
                 if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
                 if (!File.Exists(target)) File.WriteAllText(target, string.Empty);
@@ -339,7 +464,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            StatusBanner = $"Could not create item: {ex.Message}";
+            StatusBanner = $"Operation failed: {ex.Message}";
         }
     }
 

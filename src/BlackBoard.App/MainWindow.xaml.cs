@@ -2,8 +2,10 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using BlackBoard.App.ViewModels;
 using BlackBoard.App.Views;
 using BlackBoard.Core.Models;
@@ -192,6 +194,19 @@ public partial class MainWindow : Window
     {
         if (e.NewValue is FileTreeNode node)
             _viewModel.SelectExplorerNode(node);
+    }
+
+    private void FileTree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        DependencyObject? source = e.OriginalSource as DependencyObject;
+        while (source is not null && source is not TreeViewItem)
+            source = VisualTreeHelper.GetParent(source);
+
+        if (source is TreeViewItem item)
+        {
+            item.IsSelected = true;
+            item.Focus();
+        }
     }
 
     private void NewExplorerItemBox_KeyDown(object sender, KeyEventArgs e)
