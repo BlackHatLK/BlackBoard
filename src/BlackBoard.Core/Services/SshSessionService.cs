@@ -68,12 +68,10 @@ public sealed class SshSessionService : IDisposable
             if (sshConnInfo is null)
                 return (false, "Provide either a Password or a Private Key file.", "/");
 
-            string initialPath = "/";
-            bool sftpReady = false;
-
-            await Task.Run(() =>
+            var (ok, errorMsg, initialPath, sftpReady) = await Task.Run<(bool Ok, string? Error, string InitialPath, bool SftpReady)>(() =>
             {
-                ct.ThrowIfCancellationRequested();
+                if (ct.IsCancellationRequested)
+                    return (false, "Connection cancelled.", "/", false);
 
                 var ssh = new SshClient(sshConnInfo)
                 {
@@ -90,11 +88,33 @@ public sealed class SshSessionService : IDisposable
                     _sshClient = ssh;
                     _shellStream = shell;
                 }
-                catch
+                catch (SshOperationTimeoutException)
                 {
                     try { ssh.Dispose(); } catch { }
-                    throw;
+                    return (false,
+                        $"SSH handshake timed out connecting to {cleanHost}:{port}. Verify the SSH port (not FTP port 21/HTTP), firewall rules, or if the server rate-limited/delayed the SSH banner.",
+                        "/", false);
                 }
+                catch (SshAuthenticationException ex)
+                {
+                    try { ssh.Dispose(); } catch { }
+                    return (false, $"SSH authentication failed for '{cleanUser}': {ex.Message}", "/", false);
+                }
+                catch (SocketException ex)
+                {
+                    try { ssh.Dispose(); } catch { }
+                    return (false,
+                        $"Network error connecting to {cleanHost}:{port}: {ex.Message} (Check host/port, firewall, or SSH service status.)",
+                        "/", false);
+                }
+                catch (Exception ex)
+                {
+                    try { ssh.Dispose(); } catch { }
+                    return (false, $"SSH connection failed: {ex.Message}", "/", false);
+                }
+
+                string path = "/";
+                bool hasSftp = false;
 
                 // Stagger SFTP connection slightly with retry so rate-limited servers (MaxStartups / ufw limit)
                 // don't reset the 2nd TCP socket during ProtocolVersionExchange.
@@ -103,19 +123,27 @@ public sealed class SshSessionService : IDisposable
                 if (sftp is not null)
                 {
                     _sftpClient = sftp;
-                    sftpReady = true;
-                    initialPath = string.IsNullOrWhiteSpace(sftp.WorkingDirectory) ? "/" : sftp.WorkingDirectory;
+                    hasSftp = true;
+                    path = string.IsNullOrWhiteSpace(sftp.WorkingDirectory) ? "/" : sftp.WorkingDirectory;
                 }
                 else
                 {
                     try
                     {
                         string pwd = RunSshCommandInternal(ssh, "pwd").Trim();
-                        if (pwd.StartsWith('/')) initialPath = pwd;
+                        if (pwd.StartsWith('/')) path = pwd;
                     }
                     catch { }
                 }
+
+                return (true, null, path, hasSftp);
             }, ct);
+
+            if (!ok)
+            {
+                Disconnect();
+                return (false, errorMsg ?? "SSH connection failed.", "/");
+            }
 
             ConnectedHostLabel = $"{cleanUser}@{cleanHost}:{port}";
             StartRealTimeShellReader();
@@ -126,6 +154,11 @@ public sealed class SshSessionService : IDisposable
 
             ConnectionStateChanged?.Invoke(true, statusMsg);
             return (true, statusMsg, initialPath);
+        }
+        catch (OperationCanceledException)
+        {
+            Disconnect();
+            return (false, "SSH connection cancelled.", "/");
         }
         catch (Exception ex)
         {
@@ -168,7 +201,7 @@ public sealed class SshSessionService : IDisposable
 
         return new ConnectionInfo(host, port, username, authMethods.ToArray())
         {
-            Timeout = TimeSpan.FromSeconds(15)
+            Timeout = TimeSpan.FromSeconds(30)
         };
     }
 

@@ -19,6 +19,7 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     private readonly Func<string> _getAccent;
 
     private CancellationTokenSource? _remoteListCts;
+    private CancellationTokenSource? _connectCts;
     private uint _termCols = 120;
     private uint _termRows = 36;
     private bool _syncingChmod;
@@ -78,7 +79,7 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     public ObservableCollection<RemoteFileItem> LocalItems { get; } = [];
     public ObservableCollection<RemoteFileItem> RemoteItems { get; } = [];
 
-    public string ConnectButtonText => IsConnected ? "Disconnect" : (IsConnecting ? "Connecting..." : "Connect");
+    public string ConnectButtonText => IsConnected ? "Disconnect" : (IsConnecting ? "Cancel..." : "Connect");
 
     // Events bridged to real-time xterm.js WebView2 in SshWorkspaceControl
     public event Action<string>? TerminalOutputChunk;
@@ -227,14 +228,22 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
             return;
         }
 
-        if (IsConnecting) return;
+        if (IsConnecting)
+        {
+            _connectCts?.Cancel();
+            return;
+        }
+
+        _connectCts?.Cancel();
+        _connectCts?.Dispose();
+        _connectCts = new CancellationTokenSource();
 
         IsConnecting = true;
         ConnectionStatus = $"Connecting to {Username}@{Host}:{Port}...";
         TerminalOutputChunk?.Invoke($"\r\n\x1b[36mConnecting to {Username}@{Host}:{Port}...\x1b[0m\r\n");
 
         var (ok, msg, initialRemote) = await _ssh.ConnectAsync(
-            Host, Port, Username, Password, PrivateKeyPath, null, _termCols, _termRows);
+            Host, Port, Username, Password, PrivateKeyPath, null, _termCols, _termRows, _connectCts.Token);
 
         IsConnecting = false;
         ConnectionStatus = msg;
@@ -857,6 +866,8 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
 
     public void Dispose()
     {
+        _connectCts?.Cancel();
+        _connectCts?.Dispose();
         _remoteListCts?.Cancel();
         _remoteListCts?.Dispose();
         _ssh.Dispose();
