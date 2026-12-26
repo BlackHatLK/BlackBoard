@@ -1,0 +1,223 @@
+<Window x:Class="BlackBoard.App.Views.ScriptInstallerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="One-Click App Installer — BlackBoard"
+        Width="800"
+        Height="590"
+        MinWidth="700"
+        MinHeight="500"
+        WindowStyle="None"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="34" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <Style x:Key="ScriptItemStyle" TargetType="ListBoxItem">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="Padding" Value="8,7" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="{TemplateBinding Padding}"
+                                Margin="0,0,0,5">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Border Background="{DynamicResource WindowBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6">
+        <DockPanel>
+            <!-- Top Titlebar -->
+            <Border DockPanel.Dock="Top" Background="{DynamicResource TopBarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,9" MouseLeftButtonDown="Header_MouseDown">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="✕" Width="28" Height="24" Style="{StaticResource CaptionButtonStyle}" Click="Close_Click" WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="24" Height="24" CornerRadius="6" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" Margin="0,0,9,0">
+                            <TextBlock Text="🚀" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <StackPanel>
+                            <TextBlock Text="One-Click App &amp; Script Installer" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="WordPress, MyBB, phpBB, Joomla, Drupal, OpenCart, PrestaShop, Laravel, CodeIgniter 4 &amp; Adminer" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Category Filter & Search Strip -->
+            <Border DockPanel.Dock="Top" Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="12,8">
+                <DockPanel>
+                    <TextBox x:Name="FilterBox"
+                             DockPanel.Dock="Right"
+                             Width="190"
+                             ToolTip="Search apps (WordPress, MyBB, forum, shop...)"
+                             Style="{StaticResource ModernTextBoxStyle}"
+                             TextChanged="FilterBox_TextChanged" />
+                    <StackPanel x:Name="CategoryPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="All" Tag="All" Style="{StaticResource AccentButtonStyle}" Padding="9,3" FontSize="11" Click="Category_Click" Margin="0,0,5,0" />
+                        <Button Content="CMS / Blog" Tag="CMS / Blog" Style="{StaticResource SubtleButtonStyle}" Padding="9,3" FontSize="11" Click="Category_Click" Margin="0,0,5,0" />
+                        <Button Content="Forums" Tag="Forums" Style="{StaticResource SubtleButtonStyle}" Padding="9,3" FontSize="11" Click="Category_Click" Margin="0,0,5,0" />
+                        <Button Content="E-Commerce" Tag="E-Commerce" Style="{StaticResource SubtleButtonStyle}" Padding="9,3" FontSize="11" Click="Category_Click" Margin="0,0,5,0" />
+                        <Button Content="Frameworks" Tag="Frameworks" Style="{StaticResource SubtleButtonStyle}" Padding="9,3" FontSize="11" Click="Category_Click" Margin="0,0,5,0" />
+                        <Button Content="Tools" Tag="Tools" Style="{StaticResource SubtleButtonStyle}" Padding="9,3" FontSize="11" Click="Category_Click" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Bottom Action & Progress Footer -->
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource TopBarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,10">
+                <StackPanel>
+                    <ProgressBar x:Name="InstallProgressBar"
+                                 Height="6"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="0"
+                                 Foreground="{DynamicResource AccentBrush}"
+                                 Background="{DynamicResource BorderSubtleBrush}"
+                                 BorderThickness="0"
+                                 Margin="0,0,0,8"
+                                 Visibility="Collapsed" />
+                    <DockPanel>
+                        <TextBlock x:Name="ProgressStatusText"
+                                   Text="Select an app and target local site, then click Install Now."
+                                   FontSize="11"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,0,12,0" />
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="CancelBtn" Content="Close" Style="{StaticResource SubtleButtonStyle}" Click="Close_Click" Margin="0,0,6,0" />
+                            <Button x:Name="OpenInstalledBtn" Content="🌐 Open Installed App" Style="{StaticResource AccentButtonStyle}" Click="OpenInstalled_Click" Visibility="Collapsed" Margin="0,0,6,0" />
+                            <Button x:Name="InstallBtn" Content="🚀 Install Now" Style="{StaticResource AccentButtonStyle}" Click="Install_Click" />
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Main Split: Left = App Catalog | Right = Target Site & DB Options -->
+            <Grid Margin="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.15*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="0.95*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Script List -->
+                <ListBox x:Name="ScriptsListBox"
+                         Grid.Column="0"
+                         Background="Transparent"
+                         BorderThickness="0"
+                         ItemContainerStyle="{StaticResource ScriptItemStyle}"
+                         SelectionChanged="ScriptsListBox_SelectionChanged">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="7" Background="{Binding BadgeColor}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Icon}" FontSize="12.5" FontWeight="ExtraBold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="{Binding Version, StringFormat='  v{0}'}" FontSize="10.5" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                        <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="5,0.5" Margin="6,0,0,0">
+                                            <TextBlock Text="{Binding Category}" FontSize="9.5" Foreground="{DynamicResource TextMutedBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding Description}" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <!-- Right: Install Options Card -->
+                <Border Grid.Column="2" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="14,12">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Border x:Name="SelectedBadgeBorder" Width="36" Height="36" CornerRadius="8" Background="{DynamicResource AccentBrush}" Margin="0,0,10,0">
+                                    <TextBlock x:Name="SelectedIconText" Text="W" FontSize="14" FontWeight="ExtraBold" Foreground="#FFFFFF" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="SelectedNameText" Text="WordPress" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock x:Name="SelectedMetaText" Text="Latest • CMS / Blog" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <TextBlock x:Name="SelectedDescText" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,14" />
+
+                            <TextBlock Text="TARGET LOCAL SITE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                            <ComboBox x:Name="TargetSiteCombo"
+                                      DisplayMemberPath="Domain"
+                                      Style="{StaticResource ModernComboBoxStyle}"
+                                      SelectionChanged="TargetSiteCombo_SelectionChanged"
+                                      Margin="0,0,0,10" />
+
+                            <TextBlock Text="SUBFOLDER (OPTIONAL — LEAVE BLANK FOR SITE ROOT)" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,4" />
+                            <TextBox x:Name="SubfolderBox"
+                                     ToolTip="e.g. blog or forum (leave blank to install at http://yoursite.local/)"
+                                     Style="{StaticResource ModernTextBoxStyle}"
+                                     TextChanged="InstallPathOption_Changed"
+                                     Margin="0,0,0,4" />
+                            <TextBlock x:Name="ResolvedPathText" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,0,12" />
+
+                            <CheckBox x:Name="CreateDbCheckBox"
+                                      Content="Auto-create MariaDB database"
+                                      IsChecked="True"
+                                      Foreground="{DynamicResource TextPrimaryBrush}"
+                                      FontSize="11.5"
+                                      Margin="0,0,0,6" />
+                            <TextBox x:Name="DbNameBox"
+                                     FontFamily="Consolas"
+                                     ToolTip="MariaDB database name to auto-create"
+                                     Style="{StaticResource ModernTextBoxStyle}"
+                                     Margin="0,0,0,12" />
+
+                            <CheckBox x:Name="ClearTargetCheckBox"
+                                      Content="Clear existing starter files in target folder first"
+                                      IsChecked="True"
+                                      Foreground="{DynamicResource TextPrimaryBrush}"
+                                      FontSize="11.5"
+                                      Margin="0,0,0,10" />
+
+                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="5" Padding="9,7">
+                                <TextBlock x:Name="DbInfoHint"
+                                           Text="Local MariaDB credentials: Host 127.0.0.1 • User root • Password (empty). WordPress wp-config.php is written automatically."
+                                           TextWrapping="Wrap"
+                                           FontSize="10.5"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

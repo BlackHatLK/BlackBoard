@@ -4,6 +4,18 @@
   "publisher": "ElevantTech",
   "addons": [
     {
+      "id": "script-installer",
+      "name": "One-Click App Installer (WordPress, MyBB, Joomla...)",
+      "version": "1.0.0",
+      "author": "ElevantTech",
+      "category": "Apps & CMS",
+      "featureKey": "script-installer",
+      "icon": "🚀",
+      "description": "Softaculous-style one-click installer for WordPress, MyBB, phpBB, Joomla, Drupal, OpenCart, PrestaShop, Laravel, CodeIgniter 4 & Adminer with automatic MariaDB DB creation and wp-config.php setup.",
+      "repoUrl": "https://github.com/BlackHatLK/BlackBoard",
+      "downloadUrl": "https://github.com/BlackHatLK/BlackBoard/archive/refs/heads/main.zip"
+    },
+    {
       "id": "env-manager",
       "name": ".env & Secrets Manager",
       "version": "1.0.0",

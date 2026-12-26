@@ -55,6 +55,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _isInstallingAddon;
     [ObservableProperty] private string _addonStatusText = "Install addons from the GitHub catalog or paste any GitHub repo URL. Features activate only after download.";
     [ObservableProperty] private int _activeAddonCount;
+    [ObservableProperty] private bool _isScriptInstallerAddonActive;
     [ObservableProperty] private bool _isEnvManagerAddonActive;
     [ObservableProperty] private bool _isDbBackupAddonActive;
     [ObservableProperty] private bool _isGitQuickOpsAddonActive;
@@ -130,6 +131,7 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action<string>? OpenAddSiteDialogRequested;
     public event Action<CatalogPackage, ServerConfigService>? OpenServerConfigRequested;
     public event Action<LocalSite>? OpenEnvEditorRequested;
+    public event Action<LocalSite?, MariaDbService, string, int>? OpenScriptInstallerRequested;
 
     public MainViewModel(
         SettingsService settingsService,
@@ -914,6 +916,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshAddonFeatureFlags()
     {
         ActiveAddonCount = Addons.Count(a => a.IsActive);
+        IsScriptInstallerAddonActive = IsAddonFeatureActive("script-installer");
         IsEnvManagerAddonActive = IsAddonFeatureActive("env-manager");
         IsDbBackupAddonActive = IsAddonFeatureActive("db-backup");
         IsGitQuickOpsAddonActive = IsAddonFeatureActive("git-quick-ops");
@@ -924,6 +927,38 @@ public sealed partial class MainViewModel : ObservableObject
         Addons.Any(a => a.IsActive &&
             (a.FeatureKey.Equals(featureKey, StringComparison.OrdinalIgnoreCase) ||
              a.Id.Equals(featureKey, StringComparison.OrdinalIgnoreCase)));
+
+    [RelayCommand]
+    private async Task OpenScriptInstallerAsync(LocalSite? site)
+    {
+        if (!IsScriptInstallerAddonActive) return;
+        if (Sites.Count == 0)
+        {
+            StatusBanner = "Create a Local Site first before running the One-Click App Installer.";
+            return;
+        }
+
+        if (IsMariaDbInstalled && !IsMariaDbRunning)
+            await StartMariaDbAsync();
+
+        OpenScriptInstallerRequested?.Invoke(site ?? Sites.FirstOrDefault(), _mariaDbService, PackagesDirectory, GetMariaDbPort());
+    }
+
+    public async Task NotifyScriptInstalledAsync(ScriptInstallResult result, bool openInBrowser)
+    {
+        StatusBanner = result.Message;
+        await RefreshDatabasesAsync();
+        Ide.RefreshTree(autoOpenDefault: false);
+
+        if (openInBrowser && !string.IsNullOrWhiteSpace(result.LaunchUrl))
+        {
+            _hostsService.SyncHosts(Sites);
+            _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
+            BrowserUrl = result.LaunchUrl;
+            ActiveSection = "Browser";
+            NavigateBrowserRequested?.Invoke(BrowserUrl);
+        }
+    }
 
     [RelayCommand]
     private void OpenEnvEditor(LocalSite? site)

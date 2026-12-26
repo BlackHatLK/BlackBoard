@@ -30,6 +30,7 @@ public partial class MainWindow : Window
         _viewModel.OpenAddSiteDialogRequested += OnOpenAddSiteDialogRequested;
         _viewModel.OpenServerConfigRequested += OnOpenServerConfigRequested;
         _viewModel.OpenEnvEditorRequested += OnOpenEnvEditorRequested;
+        _viewModel.OpenScriptInstallerRequested += OnOpenScriptInstallerRequested;
         _viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.IsSidebarVisible))
@@ -163,6 +164,19 @@ public partial class MainWindow : Window
 
         if (dialog.ShowDialog() == true)
             _viewModel.StatusBanner = $"Saved .env for {site.Domain}.";
+    }
+
+    private async void OnOpenScriptInstallerRequested(LocalSite? site, MariaDbService mariaDb, string packagesDir, int mariaDbPort)
+    {
+        var dialog = new ScriptInstallerDialog(_viewModel.Sites, site, mariaDb, packagesDir, mariaDbPort)
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() == true && dialog.CompletedResult is { Success: true } result)
+        {
+            await _viewModel.NotifyScriptInstalledAsync(result, dialog.LaunchBrowserRequested);
+        }
     }
 
     private void BrowsePackagesDir_Click(object sender, RoutedEventArgs e)

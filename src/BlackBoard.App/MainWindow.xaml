@@ -566,6 +566,19 @@
 
                                                     <!-- Quick Actions -->
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <!-- Addon-Gated Feature: One-Click App Installer (Active only after installing script-installer addon) -->
+                                                        <Button Content="🚀 Install App" ToolTip="One-Click App Installer — WordPress, MyBB, Joomla, OpenCart... (Addon)" Command="{Binding DataContext.OpenScriptInstallerCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding DataContext.IsScriptInstallerAddonActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
                                                         <!-- Addon-Gated Feature: .env Manager (Active only after installing env-manager addon) -->
                                                         <Button Content=".env" ToolTip=".env &amp; Secrets Manager (Addon)" Command="{Binding DataContext.OpenEnvEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
                                                             <Button.Style>
@@ -1101,6 +1114,21 @@
                                     <TextBlock Text="Create local sites with custom favicons, PHP/runtime versions, custom www paths, and trusted HTTPS." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" />
                                 </StackPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Content="🚀 Install Web App"
+                                            ToolTip="One-Click Script Installer (WordPress, MyBB, phpBB, Joomla, OpenCart...)"
+                                            Command="{Binding OpenScriptInstallerCommand}"
+                                            Margin="0,0,6,0">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsScriptInstallerAddonActive}" Value="True">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
                                     <Button Content="↻ Sync Windows Hosts"
                                             Style="{StaticResource SubtleButtonStyle}"
                                             Command="{Binding SyncWindowsHostsCommand}"
@@ -1179,6 +1207,18 @@
 
                                                     <!-- Quick Controls -->
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="🚀 Install App" Command="{Binding DataContext.OpenScriptInstallerCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding DataContext.IsScriptInstallerAddonActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
                                                         <Button Content="Preview" Style="{StaticResource AccentButtonStyle}" Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Share" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteLiveShareCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="{Binding SslButtonText}" Command="{Binding DataContext.ToggleSiteSslCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
