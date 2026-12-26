@@ -1,7 +1,10 @@
 using System.Collections.Concurrent;
+using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using BlackBoard.Core.Models;
 using Renci.SshNet;
+using Renci.SshNet.Common;
 using Renci.SshNet.Sftp;
 
 namespace BlackBoard.Core.Services;
@@ -9,6 +12,10 @@ namespace BlackBoard.Core.Services;
 public sealed class SshSessionService : IDisposable
 {
     private sealed record CachedRemoteDir(List<RemoteFileItem> Items, DateTime CachedAtUtc);
+
+    private static readonly Regex LsLineRegex = new(
+        @"^(?<type>[dl\-bcps])(?<perm>[rwxstST\-]{9})[\.@\+]?\s+\d+\s+\S+\s+\S+\s+(?<size>\d+)\s+(?<date>\S+\s+\S+\s+\S+)\s+(?<name>.+)$",
+        RegexOptions.Compiled);
 
     private readonly ConcurrentDictionary<string, CachedRemoteDir> _dirCache = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _sftpLock = new(1, 1);
@@ -22,7 +29,8 @@ public sealed class SshSessionService : IDisposable
     private uint _termCols = 120;
     private uint _termRows = 36;
 
-    public bool IsConnected => _sshClient?.IsConnected == true && _sftpClient?.IsConnected == true;
+    public bool IsConnected => _sshClient?.IsConnected == true;
+    public bool IsSftpConnected => _sftpClient?.IsConnected == true;
     public string ConnectedHostLabel { get; private set; } = string.Empty;
 
     /// <summary>
@@ -51,85 +59,164 @@ public sealed class SshSessionService : IDisposable
         _termCols = Math.Max(20u, cols);
         _termRows = Math.Max(5u, rows);
 
+        string cleanHost = host.Trim();
+        string cleanUser = username.Trim();
+
         try
         {
-            var authMethods = new List<AuthenticationMethod>();
-
-            if (!string.IsNullOrWhiteSpace(privateKeyPath) && File.Exists(privateKeyPath))
-            {
-                var keyFile = string.IsNullOrEmpty(keyPassphrase)
-                    ? new PrivateKeyFile(privateKeyPath)
-                    : new PrivateKeyFile(privateKeyPath, keyPassphrase);
-                authMethods.Add(new PrivateKeyAuthenticationMethod(username, keyFile));
-            }
-
-            if (!string.IsNullOrEmpty(password))
-            {
-                authMethods.Add(new PasswordAuthenticationMethod(username, password));
-                var kbAuth = new KeyboardInteractiveAuthenticationMethod(username);
-                kbAuth.AuthenticationPrompt += (_, e) =>
-                {
-                    foreach (var prompt in e.Prompts)
-                        prompt.Response = password;
-                };
-                authMethods.Add(kbAuth);
-            }
-
-            if (authMethods.Count == 0)
+            var sshConnInfo = BuildConnectionInfo(cleanHost, port, cleanUser, password, privateKeyPath, keyPassphrase);
+            if (sshConnInfo is null)
                 return (false, "Provide either a Password or a Private Key file.", "/");
 
-            var connInfo = new ConnectionInfo(host.Trim(), port, username.Trim(), authMethods.ToArray())
-            {
-                Timeout = TimeSpan.FromSeconds(15)
-            };
-
             string initialPath = "/";
+            bool sftpReady = false;
 
             await Task.Run(() =>
             {
                 ct.ThrowIfCancellationRequested();
 
-                var ssh = new SshClient(connInfo)
+                var ssh = new SshClient(sshConnInfo)
                 {
                     KeepAliveInterval = TimeSpan.FromSeconds(15)
-                };
-                var sftp = new SftpClient(connInfo)
-                {
-                    KeepAliveInterval = TimeSpan.FromSeconds(15),
-                    BufferSize = 64 * 1024
                 };
 
                 try
                 {
                     ssh.Connect();
-                    sftp.Connect();
-                    initialPath = string.IsNullOrWhiteSpace(sftp.WorkingDirectory) ? "/" : sftp.WorkingDirectory;
 
                     // Real xterm-256color PTY matching current terminal viewport dimensions
                     var shell = ssh.CreateShellStream("xterm-256color", _termCols, _termRows, 0, 0, 8192);
 
                     _sshClient = ssh;
-                    _sftpClient = sftp;
                     _shellStream = shell;
                 }
                 catch
                 {
                     try { ssh.Dispose(); } catch { }
-                    try { sftp.Dispose(); } catch { }
                     throw;
+                }
+
+                // Stagger SFTP connection slightly with retry so rate-limited servers (MaxStartups / ufw limit)
+                // don't reset the 2nd TCP socket during ProtocolVersionExchange.
+                // If the server only permits 1 concurrent SSH connection, stay connected via single-channel SSH fallback!
+                SftpClient? sftp = TryConnectSftpWithRetry(cleanHost, port, cleanUser, password, privateKeyPath, keyPassphrase, ct);
+                if (sftp is not null)
+                {
+                    _sftpClient = sftp;
+                    sftpReady = true;
+                    initialPath = string.IsNullOrWhiteSpace(sftp.WorkingDirectory) ? "/" : sftp.WorkingDirectory;
+                }
+                else
+                {
+                    try
+                    {
+                        string pwd = RunSshCommandInternal(ssh, "pwd").Trim();
+                        if (pwd.StartsWith('/')) initialPath = pwd;
+                    }
+                    catch { }
                 }
             }, ct);
 
-            ConnectedHostLabel = $"{username.Trim()}@{host.Trim()}:{port}";
+            ConnectedHostLabel = $"{cleanUser}@{cleanHost}:{port}";
             StartRealTimeShellReader();
-            ConnectionStateChanged?.Invoke(true, $"Connected to {ConnectedHostLabel}");
-            return (true, $"Connected to {ConnectedHostLabel}", initialPath);
+
+            string statusMsg = sftpReady
+                ? $"Connected to {ConnectedHostLabel}"
+                : $"Connected to {ConnectedHostLabel} (SSH single-channel mode)";
+
+            ConnectionStateChanged?.Invoke(true, statusMsg);
+            return (true, statusMsg, initialPath);
         }
         catch (Exception ex)
         {
             Disconnect();
             return (false, $"SSH connection failed: {ex.Message}", "/");
         }
+    }
+
+    private static ConnectionInfo? BuildConnectionInfo(
+        string host,
+        int port,
+        string username,
+        string? password,
+        string? privateKeyPath,
+        string? keyPassphrase)
+    {
+        var authMethods = new List<AuthenticationMethod>();
+
+        if (!string.IsNullOrWhiteSpace(privateKeyPath) && File.Exists(privateKeyPath))
+        {
+            var keyFile = string.IsNullOrEmpty(keyPassphrase)
+                ? new PrivateKeyFile(privateKeyPath)
+                : new PrivateKeyFile(privateKeyPath, keyPassphrase);
+            authMethods.Add(new PrivateKeyAuthenticationMethod(username, keyFile));
+        }
+
+        if (!string.IsNullOrEmpty(password))
+        {
+            authMethods.Add(new PasswordAuthenticationMethod(username, password));
+            var kbAuth = new KeyboardInteractiveAuthenticationMethod(username);
+            kbAuth.AuthenticationPrompt += (_, e) =>
+            {
+                foreach (var prompt in e.Prompts)
+                    prompt.Response = password;
+            };
+            authMethods.Add(kbAuth);
+        }
+
+        if (authMethods.Count == 0) return null;
+
+        return new ConnectionInfo(host, port, username, authMethods.ToArray())
+        {
+            Timeout = TimeSpan.FromSeconds(15)
+        };
+    }
+
+    private static SftpClient? TryConnectSftpWithRetry(
+        string host,
+        int port,
+        string username,
+        string? password,
+        string? privateKeyPath,
+        string? keyPassphrase,
+        CancellationToken ct)
+    {
+        int[] delaysMs = [350, 900];
+        for (int attempt = 0; attempt < delaysMs.Length; attempt++)
+        {
+            if (ct.IsCancellationRequested) return null;
+            Thread.Sleep(delaysMs[attempt]);
+
+            var sftpConnInfo = BuildConnectionInfo(host, port, username, password, privateKeyPath, keyPassphrase);
+            if (sftpConnInfo is null) return null;
+
+            var sftp = new SftpClient(sftpConnInfo)
+            {
+                KeepAliveInterval = TimeSpan.FromSeconds(15),
+                BufferSize = 64 * 1024
+            };
+
+            try
+            {
+                sftp.Connect();
+                return sftp;
+            }
+            catch (SocketException)
+            {
+                try { sftp.Dispose(); } catch { }
+            }
+            catch (SshConnectionException)
+            {
+                try { sftp.Dispose(); } catch { }
+            }
+            catch
+            {
+                try { sftp.Dispose(); } catch { }
+                return null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -177,7 +264,7 @@ public sealed class SshSessionService : IDisposable
         catch { }
     }
 
-    // ────────────────────────── CACHED SFTP EXPLORER ──────────────────────────
+    // ────────────────────────── CACHED SFTP + SSH FALLBACK EXPLORER ──────────────────────────
 
     public bool TryGetCachedDirectory(string remotePath, out List<RemoteFileItem> items, out TimeSpan age)
     {
@@ -217,7 +304,7 @@ public sealed class SshSessionService : IDisposable
         bool forceRefresh = false,
         CancellationToken ct = default)
     {
-        if (_sftpClient is null || !_sftpClient.IsConnected)
+        if (!IsConnected)
             return ([], false);
 
         string normalized = NormalizeRemotePath(remotePath);
@@ -244,23 +331,35 @@ public sealed class SshSessionService : IDisposable
                     });
                 }
 
-                var entries = _sftpClient.ListDirectory(normalized)
-                    .Where(e => e.Name is not "." and not "..")
-                    .OrderByDescending(e => e.IsDirectory)
-                    .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
-
-                foreach (ISftpFile entry in entries)
+                if (_sftpClient is { IsConnected: true })
                 {
-                    items.Add(new RemoteFileItem
+                    var entries = _sftpClient.ListDirectory(normalized)
+                        .Where(e => e.Name is not "." and not "..")
+                        .OrderByDescending(e => e.IsDirectory)
+                        .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
+
+                    foreach (ISftpFile entry in entries)
                     {
-                        Name = entry.Name,
-                        FullPath = entry.FullName,
-                        IsDirectory = entry.IsDirectory,
-                        SizeBytes = entry.Length,
-                        ModifiedUtc = entry.LastWriteTimeUtc,
-                        Permissions = FormatPermissions(entry.Attributes),
-                        OctalPermissions = FormatOctalPermissions(entry.Attributes)
-                    });
+                        items.Add(new RemoteFileItem
+                        {
+                            Name = entry.Name,
+                            FullPath = entry.FullName,
+                            IsDirectory = entry.IsDirectory,
+                            SizeBytes = entry.Length,
+                            ModifiedUtc = entry.LastWriteTimeUtc,
+                            Permissions = FormatPermissions(entry.Attributes),
+                            OctalPermissions = FormatOctalPermissions(entry.Attributes)
+                        });
+                    }
+                }
+                else if (_sshClient is { IsConnected: true })
+                {
+                    // Single-channel SSH fallback when server rejects a 2nd SFTP connection
+                    string output = RunSshCommandInternal(_sshClient, $"LC_ALL=C ls -la -- {ShellQuote(normalized)}");
+                    var parsed = ParseLsOutput(normalized, output)
+                        .OrderByDescending(e => e.IsDirectory)
+                        .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
+                    items.AddRange(parsed);
                 }
 
                 _dirCache[normalized] = new CachedRemoteDir(items, DateTime.UtcNow);
@@ -275,26 +374,42 @@ public sealed class SshSessionService : IDisposable
 
     public async Task UploadAsync(string localPath, string remoteDirectory, Action<string>? progress = null)
     {
-        if (_sftpClient is null || !_sftpClient.IsConnected)
-            throw new InvalidOperationException("Not connected to SFTP.");
+        if (!IsConnected)
+            throw new InvalidOperationException("Not connected to SSH.");
 
         await _sftpLock.WaitAsync();
         try
         {
             await Task.Run(() =>
             {
-                if (Directory.Exists(localPath))
+                if (_sftpClient is { IsConnected: true })
                 {
-                    string folderName = Path.GetFileName(localPath.TrimEnd(Path.DirectorySeparatorChar));
-                    string targetRemoteDir = CombineRemote(remoteDirectory, folderName);
-                    UploadDirectoryRecursive(_sftpClient, localPath, targetRemoteDir, progress);
+                    if (Directory.Exists(localPath))
+                    {
+                        string folderName = Path.GetFileName(localPath.TrimEnd(Path.DirectorySeparatorChar));
+                        string targetRemoteDir = CombineRemote(remoteDirectory, folderName);
+                        UploadDirectoryRecursive(_sftpClient, localPath, targetRemoteDir, progress);
+                    }
+                    else if (File.Exists(localPath))
+                    {
+                        string remoteFile = CombineRemote(remoteDirectory, Path.GetFileName(localPath));
+                        progress?.Invoke($"Uploading {Path.GetFileName(localPath)} → {remoteFile}");
+                        using var fs = File.OpenRead(localPath);
+                        _sftpClient.UploadFile(fs, remoteFile, canOverride: true);
+                    }
                 }
-                else if (File.Exists(localPath))
+                else if (_sshClient is { IsConnected: true })
                 {
-                    string remoteFile = CombineRemote(remoteDirectory, Path.GetFileName(localPath));
-                    progress?.Invoke($"Uploading {Path.GetFileName(localPath)} → {remoteFile}");
-                    using var fs = File.OpenRead(localPath);
-                    _sftpClient.UploadFile(fs, remoteFile, canOverride: true);
+                    if (Directory.Exists(localPath))
+                    {
+                        string folderName = Path.GetFileName(localPath.TrimEnd(Path.DirectorySeparatorChar));
+                        UploadDirectoryOverSsh(_sshClient, localPath, CombineRemote(remoteDirectory, folderName), progress);
+                    }
+                    else if (File.Exists(localPath))
+                    {
+                        string remoteFile = CombineRemote(remoteDirectory, Path.GetFileName(localPath));
+                        UploadFileOverSsh(_sshClient, localPath, remoteFile, progress);
+                    }
                 }
             });
             InvalidateCache(remoteDirectory);
@@ -307,8 +422,8 @@ public sealed class SshSessionService : IDisposable
 
     public async Task DownloadAsync(RemoteFileItem remoteItem, string localDirectory, Action<string>? progress = null)
     {
-        if (_sftpClient is null || !_sftpClient.IsConnected)
-            throw new InvalidOperationException("Not connected to SFTP.");
+        if (!IsConnected)
+            throw new InvalidOperationException("Not connected to SSH.");
 
         await _sftpLock.WaitAsync();
         try
@@ -316,17 +431,30 @@ public sealed class SshSessionService : IDisposable
             await Task.Run(() =>
             {
                 Directory.CreateDirectory(localDirectory);
-                if (remoteItem.IsDirectory)
+                if (_sftpClient is { IsConnected: true })
                 {
-                    string localTarget = Path.Combine(localDirectory, remoteItem.Name);
-                    DownloadDirectoryRecursive(_sftpClient, remoteItem.FullPath, localTarget, progress);
+                    if (remoteItem.IsDirectory)
+                    {
+                        string localTarget = Path.Combine(localDirectory, remoteItem.Name);
+                        DownloadDirectoryRecursive(_sftpClient, remoteItem.FullPath, localTarget, progress);
+                    }
+                    else
+                    {
+                        string localFile = Path.Combine(localDirectory, remoteItem.Name);
+                        progress?.Invoke($"Downloading {remoteItem.Name} → {localFile}");
+                        using var fs = File.Create(localFile);
+                        _sftpClient.DownloadFile(remoteItem.FullPath, fs);
+                    }
                 }
-                else
+                else if (_sshClient is { IsConnected: true })
                 {
+                    if (remoteItem.IsDirectory)
+                        throw new InvalidOperationException("Folder download requires SFTP subsystem; select a file or use tar over SSH terminal.");
+
                     string localFile = Path.Combine(localDirectory, remoteItem.Name);
                     progress?.Invoke($"Downloading {remoteItem.Name} → {localFile}");
-                    using var fs = File.Create(localFile);
-                    _sftpClient.DownloadFile(remoteItem.FullPath, fs);
+                    string b64 = RunSshCommandInternal(_sshClient, $"base64 {ShellQuote(remoteItem.FullPath)}").Replace("\r", "").Replace("\n", "");
+                    File.WriteAllBytes(localFile, Convert.FromBase64String(b64));
                 }
             });
         }
@@ -338,11 +466,17 @@ public sealed class SshSessionService : IDisposable
 
     public async Task CreateRemoteDirectoryAsync(string remotePath)
     {
-        if (_sftpClient is null) return;
+        if (!IsConnected) return;
         await _sftpLock.WaitAsync();
         try
         {
-            await Task.Run(() => _sftpClient.CreateDirectory(remotePath));
+            await Task.Run(() =>
+            {
+                if (_sftpClient is { IsConnected: true })
+                    _sftpClient.CreateDirectory(remotePath);
+                else if (_sshClient is { IsConnected: true })
+                    RunSshCommandInternal(_sshClient, $"mkdir -p -- {ShellQuote(remotePath)}");
+            });
             InvalidateCache(GetRemoteParent(remotePath));
         }
         finally
@@ -353,14 +487,21 @@ public sealed class SshSessionService : IDisposable
 
     public async Task CreateRemoteFileAsync(string remotePath)
     {
-        if (_sftpClient is null) return;
+        if (!IsConnected) return;
         await _sftpLock.WaitAsync();
         try
         {
             await Task.Run(() =>
             {
-                using var ms = new MemoryStream();
-                _sftpClient.UploadFile(ms, remotePath, canOverride: false);
+                if (_sftpClient is { IsConnected: true })
+                {
+                    using var ms = new MemoryStream();
+                    _sftpClient.UploadFile(ms, remotePath, canOverride: false);
+                }
+                else if (_sshClient is { IsConnected: true })
+                {
+                    RunSshCommandInternal(_sshClient, $"touch -- {ShellQuote(remotePath)}");
+                }
             });
             InvalidateCache(GetRemoteParent(remotePath));
         }
@@ -372,11 +513,17 @@ public sealed class SshSessionService : IDisposable
 
     public async Task RenameRemoteAsync(string oldPath, string newPath)
     {
-        if (_sftpClient is null) return;
+        if (!IsConnected) return;
         await _sftpLock.WaitAsync();
         try
         {
-            await Task.Run(() => _sftpClient.RenameFile(oldPath, newPath));
+            await Task.Run(() =>
+            {
+                if (_sftpClient is { IsConnected: true })
+                    _sftpClient.RenameFile(oldPath, newPath);
+                else if (_sshClient is { IsConnected: true })
+                    RunSshCommandInternal(_sshClient, $"mv -- {ShellQuote(oldPath)} {ShellQuote(newPath)}");
+            });
             InvalidateCache(GetRemoteParent(oldPath));
             InvalidateCache(GetRemoteParent(newPath));
             InvalidateCache(oldPath);
@@ -389,14 +536,24 @@ public sealed class SshSessionService : IDisposable
 
     public async Task DeleteRemoteAsync(RemoteFileItem item)
     {
-        if (_sftpClient is null) return;
+        if (!IsConnected) return;
         await _sftpLock.WaitAsync();
         try
         {
             await Task.Run(() =>
             {
-                if (item.IsDirectory) DeleteRemoteDirectoryRecursive(_sftpClient, item.FullPath);
-                else _sftpClient.DeleteFile(item.FullPath);
+                if (_sftpClient is { IsConnected: true })
+                {
+                    if (item.IsDirectory) DeleteRemoteDirectoryRecursive(_sftpClient, item.FullPath);
+                    else _sftpClient.DeleteFile(item.FullPath);
+                }
+                else if (_sshClient is { IsConnected: true })
+                {
+                    string cmd = item.IsDirectory
+                        ? $"rm -rf -- {ShellQuote(item.FullPath)}"
+                        : $"rm -f -- {ShellQuote(item.FullPath)}";
+                    RunSshCommandInternal(_sshClient, cmd);
+                }
             });
             InvalidateCache(GetRemoteParent(item.FullPath));
             InvalidateCache(item.FullPath);
@@ -412,16 +569,24 @@ public sealed class SshSessionService : IDisposable
     /// </summary>
     public async Task ChangePermissionsAsync(string remotePath, short decimalOctalMode, bool recursive = false, bool isDirectory = false)
     {
-        if (_sftpClient is null) return;
+        if (!IsConnected) return;
         await _sftpLock.WaitAsync();
         try
         {
             await Task.Run(() =>
             {
-                if (recursive && isDirectory)
-                    ChangePermissionsRecursive(_sftpClient, remotePath, decimalOctalMode);
-                else
-                    _sftpClient.ChangePermissions(remotePath, decimalOctalMode);
+                if (_sftpClient is { IsConnected: true })
+                {
+                    if (recursive && isDirectory)
+                        ChangePermissionsRecursive(_sftpClient, remotePath, decimalOctalMode);
+                    else
+                        _sftpClient.ChangePermissions(remotePath, decimalOctalMode);
+                }
+                else if (_sshClient is { IsConnected: true })
+                {
+                    string flag = recursive && isDirectory ? "-R " : string.Empty;
+                    RunSshCommandInternal(_sshClient, $"chmod {flag}{decimalOctalMode:D3} -- {ShellQuote(remotePath)}");
+                }
             });
             InvalidateCache(GetRemoteParent(remotePath));
             if (recursive && isDirectory) InvalidateCache(remotePath);
@@ -508,6 +673,91 @@ public sealed class SshSessionService : IDisposable
             }
         }, ct);
     }
+
+    private static string RunSshCommandInternal(SshClient ssh, string command)
+    {
+        using var cmd = ssh.CreateCommand(command);
+        cmd.CommandTimeout = TimeSpan.FromSeconds(20);
+        string result = cmd.Execute();
+        if (cmd.ExitStatus != 0 && !string.IsNullOrWhiteSpace(cmd.Error))
+            throw new InvalidOperationException(cmd.Error.Trim());
+        return result;
+    }
+
+    private static List<RemoteFileItem> ParseLsOutput(string baseDir, string output)
+    {
+        var items = new List<RemoteFileItem>();
+        foreach (var rawLine in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string line = rawLine.TrimEnd('\r');
+            var m = LsLineRegex.Match(line);
+            if (!m.Success) continue;
+
+            string rawName = m.Groups["name"].Value.Trim();
+            string typeChar = m.Groups["type"].Value;
+            if (typeChar == "l")
+            {
+                int arrow = rawName.IndexOf(" -> ", StringComparison.Ordinal);
+                if (arrow > 0) rawName = rawName[..arrow];
+            }
+
+            if (rawName is "." or "..") continue;
+
+            string perm = m.Groups["perm"].Value;
+            long.TryParse(m.Groups["size"].Value, out long size);
+
+            items.Add(new RemoteFileItem
+            {
+                Name = rawName,
+                FullPath = CombineRemote(baseDir, rawName),
+                IsDirectory = typeChar == "d",
+                SizeBytes = size,
+                Permissions = perm,
+                OctalPermissions = SymbolicToOctal(perm)
+            });
+        }
+        return items;
+    }
+
+    private static string SymbolicToOctal(string p)
+    {
+        if (p.Length < 9) return "644";
+        int o = (p[0] != '-' ? 4 : 0) + (p[1] != '-' ? 2 : 0) + (p[2] is 'x' or 's' ? 1 : 0);
+        int g = (p[3] != '-' ? 4 : 0) + (p[4] != '-' ? 2 : 0) + (p[5] is 'x' or 's' ? 1 : 0);
+        int t = (p[6] != '-' ? 4 : 0) + (p[7] != '-' ? 2 : 0) + (p[8] is 'x' or 't' ? 1 : 0);
+        return $"{o}{g}{t}";
+    }
+
+    private static void UploadFileOverSsh(SshClient ssh, string localFile, string remoteFile, Action<string>? progress)
+    {
+        progress?.Invoke($"Uploading {Path.GetFileName(localFile)} → {remoteFile}");
+        string b64 = Convert.ToBase64String(File.ReadAllBytes(localFile));
+        string quoted = ShellQuote(remoteFile);
+        RunSshCommandInternal(ssh, $": > {quoted}");
+
+        const int chunkSize = 16000;
+        for (int offset = 0; offset < b64.Length; offset += chunkSize)
+        {
+            string chunk = b64.Substring(offset, Math.Min(chunkSize, b64.Length - offset));
+            RunSshCommandInternal(ssh, $"printf '%s' '{chunk}' | base64 -d >> {quoted}");
+        }
+    }
+
+    private static void UploadDirectoryOverSsh(SshClient ssh, string localDir, string remoteDir, Action<string>? progress)
+    {
+        RunSshCommandInternal(ssh, $"mkdir -p -- {ShellQuote(remoteDir)}");
+        foreach (var file in Directory.GetFiles(localDir))
+            UploadFileOverSsh(ssh, file, CombineRemote(remoteDir, Path.GetFileName(file)), progress);
+
+        foreach (var dir in Directory.GetDirectories(localDir))
+        {
+            string name = Path.GetFileName(dir);
+            if (WorkspaceFileService.IsIgnoredDirectory(name)) continue;
+            UploadDirectoryOverSsh(ssh, dir, CombineRemote(remoteDir, name), progress);
+        }
+    }
+
+    private static string ShellQuote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 
     private static void UploadDirectoryRecursive(SftpClient sftp, string localDir, string remoteDir, Action<string>? progress)
     {
