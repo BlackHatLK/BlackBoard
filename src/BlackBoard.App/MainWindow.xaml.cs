@@ -28,6 +28,8 @@ public partial class MainWindow : Window
         _viewModel.NavigateBrowserRequested += async url => await NavigateBrowserAsync(url);
         _viewModel.DownloadPackageRequested += OnDownloadPackageRequested;
         _viewModel.OpenAddSiteDialogRequested += OnOpenAddSiteDialogRequested;
+        _viewModel.OpenServerConfigRequested += OnOpenServerConfigRequested;
+        _viewModel.OpenEnvEditorRequested += OnOpenEnvEditorRequested;
         _viewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.IsSidebarVisible))
@@ -137,6 +139,57 @@ public partial class MainWindow : Window
         {
             _viewModel.AddCreatedSite(dialog.CreatedSite);
         }
+    }
+
+    private async void OnOpenServerConfigRequested(CatalogPackage package, ServerConfigService configService)
+    {
+        var dialog = new ServerConfigDialog(package, configService)
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() == true)
+        {
+            await _viewModel.NotifyServerConfigSavedAsync(package, dialog.ResultMessage, dialog.RestartRequested);
+        }
+    }
+
+    private void OnOpenEnvEditorRequested(LocalSite site)
+    {
+        var dialog = new EnvEditorDialog(site)
+        {
+            Owner = this
+        };
+
+        if (dialog.ShowDialog() == true)
+            _viewModel.StatusBanner = $"Saved .env for {site.Domain}.";
+    }
+
+    private void BrowsePackagesDir_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "Select Packages Install Directory", InitialDirectory = _viewModel.PackagesDirectory };
+        if (dlg.ShowDialog() == true) _viewModel.PackagesDirectory = dlg.FolderName;
+    }
+
+    private void BrowseWwwRoot_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "Select Default Local Sites (www) Root", InitialDirectory = _viewModel.DefaultWwwRoot };
+        if (dlg.ShowDialog() == true) _viewModel.DefaultWwwRoot = dlg.FolderName;
+    }
+
+    private void BrowseAddonsDir_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFolderDialog { Title = "Select Addons Install Directory", InitialDirectory = _viewModel.AddonsDirectory };
+        if (dlg.ShowDialog() == true) _viewModel.AddonsDirectory = dlg.FolderName;
+    }
+
+    private void OpenGitHubRepo_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/BlackHatLK/BlackBoard") { UseShellExecute = true });
+        }
+        catch { }
     }
 
     private void OnDownloadPackageRequested(CatalogPackage package, string packagesRoot, PackageDownloaderService downloader)

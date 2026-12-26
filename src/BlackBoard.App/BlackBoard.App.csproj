@@ -32,6 +32,7 @@
     <None Include="Assets\monaco-editor.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Assets\ssh-terminal.html" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\docs\catalog.json" Link="catalog.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\docs\addons.json" Link="addons.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

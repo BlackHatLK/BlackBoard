@@ -80,7 +80,7 @@ public sealed class ServerProcessManager
 
         int port = pkg.ConfiguredPort > 0 ? pkg.ConfiguredPort : pkg.DefaultPort;
         string workDir = Path.GetDirectoryName(pkg.ResolvedExecutablePath) ?? pkg.InstalledDirectory;
-        string args = BuildDefaultArguments(pkg.Id, port, pkg.ResolvedExecutablePath);
+        string args = BuildDefaultArguments(pkg.Id, port, pkg.ResolvedExecutablePath, pkg.InstalledDirectory);
 
         try
         {
@@ -202,21 +202,33 @@ public sealed class ServerProcessManager
         return null;
     }
 
-    private static string BuildDefaultArguments(string id, int port, string exePath)
+    private static string BuildDefaultArguments(string id, int port, string exePath, string installedDir)
     {
         if (id.Equals("mariadb", StringComparison.OrdinalIgnoreCase))
         {
             string? dataDir = MariaDbService.EnsurePortableDataDirInitialized(exePath);
+            string baseDir = Directory.GetParent(Path.GetDirectoryName(exePath) ?? installedDir)?.FullName ?? installedDir;
+            string myIni = Path.Combine(baseDir, "my.ini");
             int p = port > 0 ? port : 3306;
+
+            if (File.Exists(myIni))
+                return $"--defaults-file=\"{myIni}\" --port={p} --console";
+
             return !string.IsNullOrEmpty(dataDir)
                 ? $"--datadir=\"{dataDir}\" --port={p} --console"
                 : $"--port={p} --console";
         }
 
+        if (id.Equals("mailpit", StringComparison.OrdinalIgnoreCase))
+        {
+            var cfg = ServerConfigService.ReadMailpitConfig(installedDir, port > 0 ? port : 8025);
+            string authFlag = cfg.SmtpAuthAcceptAny ? " --smtp-auth-accept-any --smtp-auth-allow-insecure" : string.Empty;
+            return $"--listen {cfg.BindHost}:{cfg.WebPort} --smtp {cfg.BindHost}:{cfg.SmtpPort} --max {cfg.MaxMessages}{authFlag}";
+        }
+
         return id.ToLowerInvariant() switch
         {
             "php-84" or "php-83" => $"-b 127.0.0.1:{(port > 0 ? port : 9000)}",
-            "mailpit" => $"--listen 127.0.0.1:{(port > 0 ? port : 8025)} --smtp 127.0.0.1:1025",
             _ => string.Empty
         };
     }

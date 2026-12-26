@@ -22,6 +22,8 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly CloudflareTunnelService _tunnelService;
     private readonly MariaDbService _mariaDbService = new();
     private readonly PhpMyAdminService _phpMyAdminService = new();
+    private readonly AddonManagerService _addonManager = new();
+    private readonly ServerConfigService _serverConfigService = new();
     private readonly AppSettings _settings;
     private List<PortInfo> _allPorts;
     private List<CatalogPackage> _allCatalogPackages = [];
@@ -35,9 +37,28 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _currentTheme = "Dark";
     [ObservableProperty] private string _accentHex = "#2B88B8";
     [ObservableProperty] private string _catalogUrl = string.Empty;
+    [ObservableProperty] private string _addonsCatalogUrl = string.Empty;
     [ObservableProperty] private string _packagesDirectory = string.Empty;
+    [ObservableProperty] private string _addonsDirectory = string.Empty;
     [ObservableProperty] private string _defaultWwwRoot = string.Empty;
+    [ObservableProperty] private bool _autoHideSidebarInBrowser = true;
+    [ObservableProperty] private bool _autoStartRequiredServers = true;
+    [ObservableProperty] private bool _enableSftpDirectoryCache = true;
+    [ObservableProperty] private bool _editorWordWrapDefault;
+    [ObservableProperty] private bool _editorMinimapDefault = true;
+    [ObservableProperty] private int _defaultMariaDbPort = 3306;
+    [ObservableProperty] private int _defaultPhpMyAdminPort = 8088;
     [ObservableProperty] private string _catalogUpdatedAt = string.Empty;
+
+    // GitHub Addon Marketplace & Feature Gating (features ONLY active once downloaded & enabled)
+    [ObservableProperty] private string _gitHubAddonInput = string.Empty;
+    [ObservableProperty] private bool _isInstallingAddon;
+    [ObservableProperty] private string _addonStatusText = "Install addons from the GitHub catalog or paste any GitHub repo URL. Features activate only after download.";
+    [ObservableProperty] private int _activeAddonCount;
+    [ObservableProperty] private bool _isEnvManagerAddonActive;
+    [ObservableProperty] private bool _isDbBackupAddonActive;
+    [ObservableProperty] private bool _isGitQuickOpsAddonActive;
+    [ObservableProperty] private bool _isSiteTemplatesAddonActive;
     [ObservableProperty] private string _browserUrl = "https://example.com";
     [ObservableProperty] private int _activePortCount;
     [ObservableProperty] private bool _showAllPorts;
@@ -87,6 +108,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public ObservableCollection<PortInfo> Ports { get; } = [];
     public ObservableCollection<MariaDatabaseInfo> MariaDatabases { get; } = [];
+    public ObservableCollection<BlackBoardAddon> Addons { get; } = [];
     public ObservableCollection<CatalogPackage> InstalledPackages { get; } = [];
     public ObservableCollection<CatalogPackage> AvailablePackages { get; } = [];
     public ObservableCollection<CatalogPackage> UpdatePackages { get; } = [];
@@ -106,6 +128,8 @@ public sealed partial class MainViewModel : ObservableObject
     public event Action<string>? NavigateBrowserRequested;
     public event Action<CatalogPackage, string, PackageDownloaderService>? DownloadPackageRequested;
     public event Action<string>? OpenAddSiteDialogRequested;
+    public event Action<CatalogPackage, ServerConfigService>? OpenServerConfigRequested;
+    public event Action<LocalSite>? OpenEnvEditorRequested;
 
     public MainViewModel(
         SettingsService settingsService,
@@ -135,8 +159,17 @@ public sealed partial class MainViewModel : ObservableObject
         CurrentTheme = settings.ThemeMode;
         AccentHex = settings.AccentHex;
         CatalogUrl = settings.CatalogUrl;
+        AddonsCatalogUrl = settings.AddonsCatalogUrl;
         PackagesDirectory = settings.PackagesDirectory;
+        AddonsDirectory = settings.AddonsDirectory;
         DefaultWwwRoot = settings.DefaultWwwRoot;
+        AutoHideSidebarInBrowser = settings.AutoHideSidebarInBrowser;
+        AutoStartRequiredServers = settings.AutoStartRequiredServers;
+        EnableSftpDirectoryCache = settings.EnableSftpDirectoryCache;
+        EditorWordWrapDefault = settings.EditorWordWrapDefault;
+        EditorMinimapDefault = settings.EditorMinimapDefault;
+        DefaultMariaDbPort = settings.DefaultMariaDbPort > 0 ? settings.DefaultMariaDbPort : 3306;
+        DefaultPhpMyAdminPort = settings.DefaultPhpMyAdminPort > 0 ? settings.DefaultPhpMyAdminPort : 8088;
         NewSiteRoot = Path.Combine(settings.DefaultWwwRoot, "new-project");
         StatusBanner = catalogMessage;
 
@@ -193,6 +226,7 @@ public sealed partial class MainViewModel : ObservableObject
         ApplyPortFilter();
         Ide.EnsureSiteLoaded();
         _ = RefreshDatabasesAsync();
+        _ = SyncAddonsAsync();
     }
 
     partial void OnIsSidebarVisibleChanged(bool value) => OnPropertyChanged(nameof(SidebarToggleTooltip));
@@ -205,9 +239,16 @@ public sealed partial class MainViewModel : ObservableObject
             _lastNonBrowserSidebarMode = ActiveSidebarMode;
             _sidebarVisibleBeforeBrowser = IsSidebarVisible;
             BrowserBackTooltip = $"Back to {oldValue}";
+            if (AutoHideSidebarInBrowser)
+                IsSidebarVisible = false;
+        }
+        else if (newValue == "Settings" && !string.IsNullOrWhiteSpace(oldValue) && oldValue != "Settings")
+        {
+            if (oldValue != "Browser")
+                _sidebarVisibleBeforeBrowser = IsSidebarVisible;
             IsSidebarVisible = false;
         }
-        else if (oldValue == "Browser" && newValue != "Browser")
+        else if ((oldValue == "Browser" || oldValue == "Settings") && newValue != "Browser" && newValue != "Settings")
         {
             IsSidebarVisible = _sidebarVisibleBeforeBrowser;
         }
@@ -351,17 +392,22 @@ public sealed partial class MainViewModel : ObservableObject
     private void OpenServerConfig(CatalogPackage? package)
     {
         if (package is null) return;
+        OpenServerConfigRequested?.Invoke(package, _serverConfigService);
+    }
 
-        string? configFile = _processManager.FindConfigFile(package);
-        if (configFile is not null)
+    public async Task NotifyServerConfigSavedAsync(CatalogPackage package, string message, bool restartRequested)
+    {
+        StatusBanner = message;
+        RebuildCatalogTabs();
+
+        if (restartRequested && package.IsRunning)
         {
-            Process.Start(new ProcessStartInfo("notepad.exe", $"\"{configFile}\"") { UseShellExecute = true });
-            StatusBanner = $"Opened config: {Path.GetFileName(configFile)}";
-        }
-        else
-        {
-            OpenServerFolder(package);
-            StatusBanner = $"No default config file found for {package.Name} — opened install folder.";
+            _processManager.Stop(package);
+            await Task.Delay(400);
+            var (_, startMsg) = _processManager.Start(package);
+            StatusBanner = $"{message} • {startMsg}";
+            RebuildCatalogTabs();
+            await RefreshPortsAsync();
         }
     }
 
@@ -534,7 +580,8 @@ public sealed partial class MainViewModel : ObservableObject
     private int GetMariaDbPort()
     {
         var pkg = _allCatalogPackages.FirstOrDefault(p => p.Id.Equals("mariadb", StringComparison.OrdinalIgnoreCase));
-        return pkg is { ConfiguredPort: > 0 } ? pkg.ConfiguredPort : 3306;
+        if (pkg is { ConfiguredPort: > 0 }) return pkg.ConfiguredPort;
+        return DefaultMariaDbPort > 0 ? DefaultMariaDbPort : 3306;
     }
 
     [RelayCommand]
@@ -664,7 +711,8 @@ public sealed partial class MainViewModel : ObservableObject
         var (ok, urlOrError, missingPkgId) = await _phpMyAdminService.EnsureRunningAsync(
             PackagesDirectory,
             GetMariaDbPort(),
-            dbName);
+            dbName,
+            DefaultPhpMyAdminPort > 0 ? DefaultPhpMyAdminPort : 8088);
 
         if (!ok && !string.IsNullOrEmpty(missingPkgId))
         {
@@ -749,10 +797,182 @@ public sealed partial class MainViewModel : ObservableObject
     private void SaveGeneralSettings()
     {
         _settings.CatalogUrl = CatalogUrl.Trim();
+        _settings.AddonsCatalogUrl = AddonsCatalogUrl.Trim();
         _settings.PackagesDirectory = PackagesDirectory.Trim();
+        _settings.AddonsDirectory = AddonsDirectory.Trim();
         _settings.DefaultWwwRoot = DefaultWwwRoot.Trim();
+        _settings.AutoHideSidebarInBrowser = AutoHideSidebarInBrowser;
+        _settings.AutoStartRequiredServers = AutoStartRequiredServers;
+        _settings.EnableSftpDirectoryCache = EnableSftpDirectoryCache;
+        _settings.EditorWordWrapDefault = EditorWordWrapDefault;
+        _settings.EditorMinimapDefault = EditorMinimapDefault;
+        _settings.DefaultMariaDbPort = DefaultMariaDbPort > 0 ? DefaultMariaDbPort : 3306;
+        _settings.DefaultPhpMyAdminPort = DefaultPhpMyAdminPort > 0 ? DefaultPhpMyAdminPort : 8088;
         _settingsService.Save(_settings);
         StatusBanner = "Settings saved.";
+    }
+
+    // ────────────────────────── GITHUB ADDON MARKETPLACE & GATED FEATURES ──────────────────────────
+
+    [RelayCommand]
+    private async Task SyncAddonsAsync()
+    {
+        AddonStatusText = "Syncing addons from GitHub...";
+        var (list, msg) = await _addonManager.LoadAddonsAsync(AddonsCatalogUrl, AddonsDirectory, _settings.DisabledAddonIds);
+        Addons.Clear();
+        foreach (var a in list) Addons.Add(a);
+        RefreshAddonFeatureFlags();
+        AddonStatusText = msg;
+    }
+
+    [RelayCommand]
+    private async Task InstallGitHubAddonAsync()
+    {
+        if (IsInstallingAddon) return;
+        string input = GitHubAddonInput.Trim();
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            AddonStatusText = "Paste a GitHub repo (owner/repo or https://github.com/owner/repo) or addon.json URL.";
+            return;
+        }
+
+        IsInstallingAddon = true;
+        AddonStatusText = $"Resolving {input} on GitHub...";
+        var (ok, _, msg) = await _addonManager.InstallFromGitHubAsync(input, AddonsDirectory, s =>
+            Application.Current?.Dispatcher.Invoke(() => AddonStatusText = s));
+        IsInstallingAddon = false;
+
+        AddonStatusText = msg;
+        StatusBanner = msg;
+        if (ok)
+        {
+            GitHubAddonInput = string.Empty;
+            await SyncAddonsAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallCatalogAddonAsync(BlackBoardAddon? addon)
+    {
+        if (addon is null || IsInstallingAddon) return;
+        IsInstallingAddon = true;
+        AddonStatusText = $"Downloading {addon.Name} from GitHub...";
+
+        var (ok, _, msg) = await _addonManager.DownloadAndInstallAddonAsync(addon, AddonsDirectory, s =>
+            Application.Current?.Dispatcher.Invoke(() => AddonStatusText = s));
+        IsInstallingAddon = false;
+
+        if (ok)
+        {
+            _settings.DisabledAddonIds.RemoveAll(id => id.Equals(addon.Id, StringComparison.OrdinalIgnoreCase));
+            _settingsService.Save(_settings);
+        }
+
+        AddonStatusText = msg;
+        StatusBanner = msg;
+        await SyncAddonsAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleAddonEnabledAsync(BlackBoardAddon? addon)
+    {
+        if (addon is null || !addon.IsInstalled) return;
+        if (addon.IsEnabled)
+        {
+            if (!_settings.DisabledAddonIds.Contains(addon.Id, StringComparer.OrdinalIgnoreCase))
+                _settings.DisabledAddonIds.Add(addon.Id);
+            StatusBanner = $"Disabled addon '{addon.Name}' — its features are now inactive.";
+        }
+        else
+        {
+            _settings.DisabledAddonIds.RemoveAll(id => id.Equals(addon.Id, StringComparison.OrdinalIgnoreCase));
+            StatusBanner = $"Enabled addon '{addon.Name}' — its features are now active.";
+        }
+        _settingsService.Save(_settings);
+        await SyncAddonsAsync();
+    }
+
+    [RelayCommand]
+    private async Task UninstallAddonAsync(BlackBoardAddon? addon)
+    {
+        if (addon is null || !addon.IsInstalled) return;
+        var (_, msg) = _addonManager.UninstallAddon(addon);
+        _settings.DisabledAddonIds.RemoveAll(id => id.Equals(addon.Id, StringComparison.OrdinalIgnoreCase));
+        _settingsService.Save(_settings);
+        AddonStatusText = msg;
+        StatusBanner = msg;
+        await SyncAddonsAsync();
+    }
+
+    [RelayCommand]
+    private void OpenAddonFolder(BlackBoardAddon? addon)
+    {
+        if (addon is null || string.IsNullOrWhiteSpace(addon.InstalledDirectory) || !Directory.Exists(addon.InstalledDirectory)) return;
+        try { Process.Start(new ProcessStartInfo("explorer.exe", addon.InstalledDirectory) { UseShellExecute = true }); } catch { }
+    }
+
+    private void RefreshAddonFeatureFlags()
+    {
+        ActiveAddonCount = Addons.Count(a => a.IsActive);
+        IsEnvManagerAddonActive = IsAddonFeatureActive("env-manager");
+        IsDbBackupAddonActive = IsAddonFeatureActive("db-backup");
+        IsGitQuickOpsAddonActive = IsAddonFeatureActive("git-quick-ops");
+        IsSiteTemplatesAddonActive = IsAddonFeatureActive("site-templates");
+    }
+
+    private bool IsAddonFeatureActive(string featureKey) =>
+        Addons.Any(a => a.IsActive &&
+            (a.FeatureKey.Equals(featureKey, StringComparison.OrdinalIgnoreCase) ||
+             a.Id.Equals(featureKey, StringComparison.OrdinalIgnoreCase)));
+
+    [RelayCommand]
+    private void OpenEnvEditor(LocalSite? site)
+    {
+        if (!IsEnvManagerAddonActive || site is null) return;
+        OpenEnvEditorRequested?.Invoke(site);
+    }
+
+    [RelayCommand]
+    private async Task BackupDatabaseSqlAsync(MariaDatabaseInfo? db)
+    {
+        if (!IsDbBackupAddonActive || db is null) return;
+        StatusBanner = $"Exporting '{db.Name}' to .sql...";
+        string outDir = Path.Combine(DefaultWwwRoot, "_db_backups");
+        var (ok, pathOrErr) = await _mariaDbService.ExportDatabaseSqlAsync(PackagesDirectory, db.Name, outDir, GetMariaDbPort());
+        StatusBanner = ok ? $"Backed up '{db.Name}' → {pathOrErr}" : pathOrErr;
+        if (ok)
+        {
+            try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{pathOrErr}\"") { UseShellExecute = true }); } catch { }
+        }
+    }
+
+    [RelayCommand]
+    private void ScaffoldApiTemplate(LocalSite? site)
+    {
+        if (!IsSiteTemplatesAddonActive || site is null || string.IsNullOrWhiteSpace(site.DocumentRoot)) return;
+        try
+        {
+            Directory.CreateDirectory(site.DocumentRoot);
+            string apiFile = Path.Combine(site.DocumentRoot, "api.php");
+            File.WriteAllText(apiFile,
+                """
+                <?php
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode([
+                    'status' => 'ok',
+                    'site' => $_SERVER['HTTP_HOST'] ?? 'local',
+                    'php' => PHP_VERSION,
+                    'timestamp' => date('c')
+                ], JSON_PRETTY_PRINT);
+                """);
+            StatusBanner = $"Created starter REST API template: {apiFile}";
+            OpenSiteInCodeEditor(site);
+            Ide.OpenFile(apiFile);
+        }
+        catch (Exception ex)
+        {
+            StatusBanner = $"Template error: {ex.Message}";
+        }
     }
 
     [RelayCommand]

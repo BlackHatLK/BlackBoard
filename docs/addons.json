@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-26T00:00:00Z",
+  "publisher": "ElevantTech",
+  "addons": [
+    {
+      "id": "env-manager",
+      "name": ".env & Secrets Manager",
+      "version": "1.0.0",
+      "author": "ElevantTech",
+      "category": "Workspace",
+      "featureKey": "env-manager",
+      "icon": "🔑",
+      "description": "Adds a visual .env key/value editor directly on Local Sites to manage API keys, DB credentials, and secrets without editing raw files.",
+      "repoUrl": "https://github.com/BlackHatLK/BlackBoard",
+      "downloadUrl": "https://github.com/BlackHatLK/BlackBoard/archive/refs/heads/main.zip"
+    },
+    {
+      "id": "db-backup",
+      "name": "MariaDB One-Click Backup",
+      "version": "1.0.0",
+      "author": "ElevantTech",
+      "category": "Database",
+      "featureKey": "db-backup",
+      "icon": "💾",
+      "description": "Activates one-click .sql dump export on every MariaDB database card using mariadb-dump.exe so you can back up databases instantly.",
+      "repoUrl": "https://github.com/BlackHatLK/BlackBoard",
+      "downloadUrl": "https://github.com/BlackHatLK/BlackBoard/archive/refs/heads/main.zip"
+    },
+    {
+      "id": "git-quick-ops",
+      "name": "Git Quick Commit & Status",
+      "version": "1.0.0",
+      "author": "ElevantTech",
+      "category": "Source Control",
+      "featureKey": "git-quick-ops",
+      "icon": "🌿",
+      "description": "Adds a compact Git status, commit, and push panel inside the Code Explorer sidebar for local site repositories.",
+      "repoUrl": "https://github.com/BlackHatLK/BlackBoard",
+      "downloadUrl": "https://github.com/BlackHatLK/BlackBoard/archive/refs/heads/main.zip"
+    },
+    {
+      "id": "site-templates",
+      "name": "PHP & API Starter Templates",
+      "version": "1.0.0",
+      "author": "ElevantTech",
+      "category": "Scaffolding",
+      "featureKey": "site-templates",
+      "icon": "⚡",
+      "description": "Unlocks one-click REST API JSON Router and MariaDB PDO starter scaffolds on Local Site cards.",
+      "repoUrl": "https://github.com/BlackHatLK/BlackBoard",
+      "downloadUrl": "https://github.com/BlackHatLK/BlackBoard/archive/refs/heads/main.zip"
+    }
+  ]
+}

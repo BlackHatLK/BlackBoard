@@ -158,102 +158,149 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- 1. Streamlined Far-Left Activity Rail (Crisp Vector Icons + Active Accent Bar) -->
+                <!-- 1. Streamlined Far-Left Activity Rail (Top: Primary Views | Bottom: Sidebar Toggle & Settings Gear) -->
                 <Border Grid.Column="0"
                         Background="{DynamicResource TopBarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,1,0"
                         Padding="0,8">
-                    <StackPanel HorizontalAlignment="Stretch">
-                        <!-- Dashboard Grid Icon -->
-                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="Transparent" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Dashboard">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <Button ToolTip="Main Dashboard (Sites, Servers &amp; Ports)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard">
-                                <Path Width="16" Height="16" Stretch="Uniform"
-                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
-                            </Button>
-                        </Border>
-                        <!-- VS Code Explorer & Editor Icon -->
-                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="Transparent" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Code">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <Button ToolTip="Code Explorer &amp; VS Code IDE Editor" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding OpenCodeExplorerCommand}">
-                                <Path Width="16" Height="16" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.7"
-                                      Fill="Transparent"
-                                      Data="M8,3 H15 L20,8 V21 H8 Z M15,3 V8 H20 M4,7 V21 H14" />
-                            </Button>
-                        </Border>
-                        <!-- In-App Browser Globe Icon -->
-                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="Transparent" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Browser">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <Button ToolTip="In-App Browser + DevTools (F12)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser">
-                                <Path Width="16" Height="16" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.7"
-                                      Fill="Transparent"
-                                      Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 M2,12 H22 M12,2 A15,15 0 0,1 12,22 A15,15 0 0,1 12,2" />
-                            </Button>
-                        </Border>
-                        <!-- SSH Terminal + SFTP Split-Screen Icon -->
-                        <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="BorderBrush" Value="Transparent" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding ActiveSection}" Value="Ssh">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                            <Button ToolTip="SSH Terminal &amp; Local/Remote SFTP Explorer" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Ssh">
-                                <Path Width="16" Height="16" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.8"
-                                      Fill="Transparent"
-                                      Data="M3,5 H21 V19 H3 Z M7,10 L10,12.5 L7,15 M12,15 H17" />
-                            </Button>
-                        </Border>
-                        <!-- Expand / Collapse Workspace Sidebar Toggle -->
-                        <Border BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="2,0" Margin="0,12,0,2">
-                            <Button ToolTip="{Binding SidebarToggleTooltip}" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding ToggleSidebarCommand}">
-                                <Path Width="15" Height="15" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.6"
-                                      Fill="Transparent"
-                                      Data="M3,4 H21 V20 H3 Z M9,4 V20" />
-                            </Button>
-                        </Border>
-                    </StackPanel>
+                    <DockPanel LastChildFill="False">
+                        <!-- Top Primary Workspace Icons -->
+                        <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Stretch">
+                            <!-- Dashboard Grid Icon -->
+                            <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveSection}" Value="Dashboard">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Button ToolTip="Main Dashboard (Sites, Databases &amp; Servers)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Dashboard">
+                                    <Path Width="16" Height="16" Stretch="Uniform"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          Data="M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z" />
+                                </Button>
+                            </Border>
+                            <!-- VS Code Explorer & Editor Icon -->
+                            <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveSection}" Value="Code">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Button ToolTip="Code Explorer &amp; VS Code IDE Editor" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding OpenCodeExplorerCommand}">
+                                    <Path Width="16" Height="16" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.7"
+                                          Fill="Transparent"
+                                          Data="M8,3 H15 L20,8 V21 H8 Z M15,3 V8 H20 M4,7 V21 H14" />
+                                </Button>
+                            </Border>
+                            <!-- In-App Browser Globe Icon -->
+                            <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveSection}" Value="Browser">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Button ToolTip="In-App Browser + DevTools (F12)" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Browser">
+                                    <Path Width="16" Height="16" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.7"
+                                          Fill="Transparent"
+                                          Data="M12,2 A10,10 0 1,0 12,22 A10,10 0 1,0 12,2 M2,12 H22 M12,2 A15,15 0 0,1 12,22 A15,15 0 0,1 12,2" />
+                                </Button>
+                            </Border>
+                            <!-- SSH Terminal + SFTP Split-Screen Icon -->
+                            <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveSection}" Value="Ssh">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Button ToolTip="SSH Terminal &amp; Local/Remote SFTP Explorer" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Ssh">
+                                    <Path Width="16" Height="16" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.8"
+                                          Fill="Transparent"
+                                          Data="M3,5 H21 V19 H3 Z M7,10 L10,12.5 L7,15 M12,15 H17" />
+                                </Button>
+                            </Border>
+                            <!-- GitHub Addon Marketplace Extensions Icon -->
+                            <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveSection}" Value="Market">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Button ToolTip="GitHub Addon Marketplace" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Market">
+                                    <Path Width="16" Height="16" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.6"
+                                          Fill="Transparent"
+                                          Data="M3,12 H10 V20 H3 Z M11,12 H18 V20 H11 Z M3,4 H10 V11 H3 Z M13,2 L21,5 L18,12 L10,9 Z" />
+                                </Button>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- Bottom Pinned Controls: Sidebar Toggle + Settings Gear -->
+                        <StackPanel DockPanel.Dock="Bottom" HorizontalAlignment="Stretch">
+                            <!-- Expand / Collapse Workspace Sidebar Toggle -->
+                            <Border BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="2,0" Margin="0,2">
+                                <Button ToolTip="{Binding SidebarToggleTooltip}" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding ToggleSidebarCommand}">
+                                    <Path Width="15" Height="15" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.6"
+                                          Fill="Transparent"
+                                          Data="M3,4 H21 V20 H3 Z M9,4 V20" />
+                                </Button>
+                            </Border>
+                            <!-- Settings Gear Icon (Bottom Left) -->
+                            <Border BorderThickness="2,0,0,0" Padding="2,0" Margin="0,2">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ActiveSection}" Value="Settings">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Button ToolTip="Settings &amp; Preferences" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Settings">
+                                    <Path Width="16" Height="16" Stretch="Uniform"
+                                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.6"
+                                          Fill="Transparent"
+                                          Data="M12,8.5 A3.5,3.5 0 1,0 12,15.5 A3.5,3.5 0 1,0 12,8.5 M12,2 V4.5 M12,19.5 V22 M4.9,4.9 L6.7,6.7 M17.3,17.3 L19.1,19.1 M2,12 H4.5 M19.5,12 H22 M4.9,19.1 L6.7,17.3 M17.3,6.7 L19.1,4.9" />
+                                </Button>
+                            </Border>
+                        </StackPanel>
+                    </DockPanel>
                 </Border>
 
                 <!-- 2. Workspace Sidebar (Switches between Dashboard Nav & VS Code Site File Explorer) -->
@@ -519,6 +566,32 @@
 
                                                     <!-- Quick Actions -->
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <!-- Addon-Gated Feature: .env Manager (Active only after installing env-manager addon) -->
+                                                        <Button Content=".env" ToolTip=".env &amp; Secrets Manager (Addon)" Command="{Binding DataContext.OpenEnvEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding DataContext.IsEnvManagerAddonActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+                                                        <!-- Addon-Gated Feature: PHP API Template (Active only after installing site-templates addon) -->
+                                                        <Button Content="+ API" ToolTip="Create Starter api.php Template (Addon)" Command="{Binding DataContext.ScaffoldApiTemplateCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding DataContext.IsSiteTemplatesAddonActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
                                                         <Button Content="Code" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteInCodeEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Preview" Style="{StaticResource AccentButtonStyle}" Command="{Binding DataContext.OpenSiteInBrowserCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Share" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenSiteLiveShareCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
@@ -601,6 +674,19 @@
                                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="7" Padding="11,8" Margin="0,0,0,5">
                                                 <DockPanel>
                                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <!-- Addon-Gated Feature: MariaDB One-Click SQL Backup (Active only after installing db-backup addon) -->
+                                                        <Button Content="Backup .sql" ToolTip="Export MariaDB Database Dump (Addon)" Padding="8,3" FontSize="11" Command="{Binding DataContext.BackupDatabaseSqlCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource SubtleButtonStyle}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding DataContext.IsDbBackupAddonActive, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
                                                         <Button Content="phpMyAdmin" ToolTip="Open this database in phpMyAdmin" Style="{StaticResource AccentButtonStyle}" Padding="8,3" FontSize="11" Command="{Binding DataContext.OpenPhpMyAdminCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Copy URL" Style="{StaticResource SubtleButtonStyle}" Padding="8,3" FontSize="11" Command="{Binding DataContext.CopyDatabaseConnectionCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
                                                         <Button Content="Drop" Style="{StaticResource DangerButtonStyle}" Command="{Binding DataContext.DropDatabaseCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
@@ -631,9 +717,12 @@
                                         <DataTemplate>
                                             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="11,7" Margin="0,0,0,5">
                                                 <DockPanel>
-                                                    <Border DockPanel.Dock="Right" Background="{DynamicResource SuccessBgBrush}" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding RunStateLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
-                                                    </Border>
+                                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Button Content="⚙ Config" ToolTip="Open Visual Configuration Form" Style="{StaticResource SubtleButtonStyle}" Padding="7,2" FontSize="10.5" Command="{Binding DataContext.OpenServerConfigCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,6,0" />
+                                                        <Border Background="{DynamicResource SuccessBgBrush}" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding RunStateLabel}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                                        </Border>
+                                                    </StackPanel>
                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
                                                         <TextBlock Text="{Binding InstalledVersion, StringFormat='  v{0}'}" FontSize="11.5" VerticalAlignment="Center" Foreground="{DynamicResource TextMutedBrush}" />
@@ -1155,7 +1244,7 @@
                         </DockPanel>
                     </Grid>
 
-                    <!-- VIEW 6: ADDON MARKET -->
+                    <!-- VIEW 6: GITHUB ADDON MARKETPLACE (FEATURES ACTIVE ONLY AFTER DOWNLOAD) -->
                     <Grid>
                         <Grid.Style>
                             <Style TargetType="Grid">
@@ -1168,31 +1257,166 @@
                             </Style>
                         </Grid.Style>
 
-                        <StackPanel>
-                            <TextBlock Text="BlackBoard Addon Market" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                            <TextBlock Text="Install stack packs, dev tools, and themes or drop a .bbaddon package." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,12" />
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <DockPanel Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="GitHub Addon Marketplace" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <Border Background="{DynamicResource SuccessBgBrush}" CornerRadius="4" Padding="7,1.5" Margin="10,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ActiveAddonCount, StringFormat='{}{0} Active'}" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource SuccessBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding AddonStatusText}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                    <Button DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" Content="↻ Sync GitHub Addons" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SyncAddonsCommand}" />
+                                </DockPanel>
 
-                            <WrapPanel>
-                                <Border Width="230" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,8,8">
+                                <!-- Manual GitHub Addon Installer Card -->
+                                <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="7" Padding="12,10">
                                     <StackPanel>
-                                        <TextBlock Text="⚡ Laravel &amp; PHP Pack" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="Nginx + PHP 8.3 + MariaDB + Mailpit preset." TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,10" />
-                                        <Button Content="Planned Addon" Style="{StaticResource SubtleButtonStyle}" IsEnabled="False" />
+                                        <TextBlock Text="INSTALL ADDON MANUALLY FROM GITHUB" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" Margin="0,0,0,6" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0"
+                                                     Text="{Binding GitHubAddonInput, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="Enter GitHub repo (e.g. BlackHatLK/my-addon), https://github.com/owner/repo, or direct addon.json / .zip URL"
+                                                     Style="{StaticResource ModernTextBoxStyle}"
+                                                     Margin="0,0,8,0" />
+                                            <Button Grid.Column="1"
+                                                    Content="↓ Install from GitHub"
+                                                    Style="{StaticResource AccentButtonStyle}"
+                                                    Command="{Binding InstallGitHubAddonCommand}" />
+                                        </Grid>
+                                        <ProgressBar Height="3"
+                                                     IsIndeterminate="True"
+                                                     Foreground="{DynamicResource AccentBrush}"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Margin="0,6,0,0">
+                                            <ProgressBar.Style>
+                                                <Style TargetType="ProgressBar">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsInstallingAddon}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ProgressBar.Style>
+                                        </ProgressBar>
+                                        <TextBlock Text="Supports owner/repo, https://github.com/owner/repo (reads addon.json), raw manifest URLs, or release .zip URLs. Addon features stay inactive until downloaded."
+                                                   FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,5,0,0" />
                                     </StackPanel>
                                 </Border>
-                                <Border Width="230" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,8,8">
-                                    <StackPanel>
-                                        <TextBlock Text="🤝 Team Blueprint Sync" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="Share blackboard.json stacks across Git." TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,10" />
-                                        <Button Content="Planned Addon" Style="{StaticResource SubtleButtonStyle}" IsEnabled="False" />
-                                    </StackPanel>
-                                </Border>
-                            </WrapPanel>
-                        </StackPanel>
+                            </StackPanel>
+
+                            <!-- Addons Catalog & Installed List -->
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding Addons}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource CardBgBrush}"
+                                                    BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="7"
+                                                    Padding="13,10"
+                                                    Margin="0,0,0,7">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Icon}" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                            <TextBlock Text="{Binding Version, StringFormat='  v{0}'}" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+                                                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0">
+                                                                <TextBlock Text="{Binding Category}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                            </Border>
+                                                            <Border CornerRadius="4" Padding="6,1" Margin="6,0,0,0">
+                                                                <Border.Style>
+                                                                    <Style TargetType="Border">
+                                                                        <Setter Property="Background" Value="{DynamicResource InputBgBrush}" />
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </Border.Style>
+                                                                <TextBlock Text="{Binding StatusBadge}" FontSize="10" FontWeight="SemiBold">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock">
+                                                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <TextBlock Text="{Binding Description}" TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                                        <TextBlock Text="{Binding Author, StringFormat='Author: {0}'}" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,3,0,0" />
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <!-- Download & Activate (Shown only when NOT installed) -->
+                                                        <Button Content="↓ Download &amp; Activate"
+                                                                Command="{Binding DataContext.InstallCatalogAddonCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <Button.Style>
+                                                                <Style TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Button.Style>
+                                                        </Button>
+
+                                                        <!-- Enable / Disable + Folder + Uninstall (Shown only when installed) -->
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <StackPanel.Style>
+                                                                <Style TargetType="StackPanel">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                                                                            <Setter Property="Visibility" Value="Visible" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </StackPanel.Style>
+                                                            <Button Content="{Binding ToggleEnableText}" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.ToggleAddonEnabledCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                            <Button Content="Folder" Style="{StaticResource SubtleButtonStyle}" Command="{Binding DataContext.OpenAddonFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" Margin="0,0,5,0" />
+                                                            <Button Content="Uninstall" Style="{StaticResource DangerButtonStyle}" Command="{Binding DataContext.UninstallAddonCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
                     </Grid>
 
-                    <!-- VIEW 7: SETTINGS SCREEN (CONTAINING APPEARANCE, CATALOG, PATHS) -->
-                    <Grid>
+                    <!-- VIEW 7: GROUPED SETTINGS PAGE WITH DEDICATED INNER LEFT SIDEBAR -->
+                    <Grid Margin="-16,-12,-16,-12">
                         <Grid.Style>
                             <Style TargetType="Grid">
                                 <Setter Property="Visibility" Value="Collapsed" />
@@ -1204,126 +1428,423 @@
                             </Style>
                         </Grid.Style>
 
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                                <TextBlock Text="Settings" FontSize="15.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="Configure BlackBoard appearance, GitHub Pages catalog feed, and default paths." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,10" />
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
 
-                                <StackPanel Orientation="Horizontal">
-                                    <Button Content="Appearance" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Appearance" Margin="0,0,6,0" />
-                                    <Button Content="Catalog &amp; Updates" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Catalog" Margin="0,0,6,0" />
-                                    <Button Content="Paths &amp; General" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SelectSettingsTabCommand}" CommandParameter="General" />
-                                </StackPanel>
-                            </StackPanel>
-
+                        <!-- Dedicated Grouped Settings Sidebar -->
+                        <Border Grid.Column="0"
+                                Background="{DynamicResource SidebarBgBrush}"
+                                BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                BorderThickness="0,0,1,0"
+                                Padding="10,12">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <Grid>
-                                    <!-- Settings Sub-Tab: Appearance -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel">
-                                                <Setter Property="Visibility" Value="Collapsed" />
+                                <StackPanel>
+                                    <TextBlock Text="SETTINGS" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="6,0,0,10" />
+
+                                    <TextBlock Text="APPEARANCE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="6,6,0,4" />
+                                    <Button Content="🎨  Theme &amp; Accent" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Appearance">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Appearance">
-                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </StackPanel.Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="◧  Layout &amp; Behavior" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Layout">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Layout">
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
 
-                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,0,10">
-                                            <StackPanel>
-                                                <TextBlock Text="Theme Mode (Day / Night)" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Button Content="🌙 Night (Dark)" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SetThemeCommand}" CommandParameter="Dark" Margin="0,0,8,0" />
-                                                    <Button Content="☀ Day (Light)" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SetThemeCommand}" CommandParameter="Light" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-
-                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
-                                            <StackPanel>
-                                                <TextBlock Text="Accent Color" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
-                                                <ItemsControl ItemsSource="{Binding AccentPresets}">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Button Width="28" Height="28" Margin="0,0,8,8" Cursor="Hand" BorderThickness="0"
-                                                                    Command="{Binding DataContext.SetAccentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}">
-                                                                <Button.Template>
-                                                                    <ControlTemplate TargetType="Button">
-                                                                        <Border CornerRadius="14" Background="{Binding}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1.5" />
-                                                                    </ControlTemplate>
-                                                                </Button.Template>
-                                                            </Button>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                                    <TextBox x:Name="CustomHexBox" Text="{Binding AccentHex, UpdateSourceTrigger=PropertyChanged}" Width="110" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,6,0" />
-                                                    <Button Content="Apply Hex" Style="{StaticResource AccentButtonStyle}" Command="{Binding SetAccentCommand}" CommandParameter="{Binding Text, ElementName=CustomHexBox}" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-
-                                    <!-- Settings Sub-Tab: Catalog & Updates -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel">
-                                                <Setter Property="Visibility" Value="Collapsed" />
+                                    <TextBlock Text="SERVERS &amp; ADDONS" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="6,12,0,4" />
+                                    <Button Content="📦  Package Catalog" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Catalog">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Catalog">
-                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </StackPanel.Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="🧩  Addon Marketplace" Command="{Binding SelectSettingsTabCommand}" CommandParameter="Addons">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Addons">
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="⚙  Server Defaults" Command="{Binding SelectSettingsTabCommand}" CommandParameter="ServerDefaults">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="ServerDefaults">
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
 
-                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
-                                            <StackPanel>
-                                                <TextBlock Text="GitHub Pages Auto-Updating Catalog URL" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                                <TextBlock Text="BlackBoard fetches fresh server download links automatically from this JSON endpoint." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,10" />
-                                                <TextBox Text="{Binding CatalogUrl, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,10" />
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Button Content="Save &amp; Sync Now" Style="{StaticResource AccentButtonStyle}" Command="{Binding SyncCatalogCommand}" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-
-                                    <!-- Settings Sub-Tab: Paths & General -->
-                                    <StackPanel>
-                                        <StackPanel.Style>
-                                            <Style TargetType="StackPanel">
-                                                <Setter Property="Visibility" Value="Collapsed" />
+                                    <TextBlock Text="WORKSPACE" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="6,12,0,4" />
+                                    <Button Content="📁  Paths &amp; Storage" Command="{Binding SelectSettingsTabCommand}" CommandParameter="General">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="General">
-                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
-                                        </StackPanel.Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="⌨  Editor &amp; SSH" Command="{Binding SelectSettingsTabCommand}" CommandParameter="EditorSsh">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="EditorSsh">
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
 
-                                        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
-                                            <StackPanel>
-                                                <TextBlock Text="Packages Install Directory" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                                <TextBox Text="{Binding PackagesDirectory, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,12" />
-
-                                                <TextBlock Text="Default Local Sites (www) Root" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
-                                                <TextBox Text="{Binding DefaultWwwRoot, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,12" />
-
-                                                <Button Content="Save Paths" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveGeneralSettingsCommand}" />
-                                            </StackPanel>
-                                        </Border>
-                                    </StackPanel>
-                                </Grid>
+                                    <TextBlock Text="SYSTEM" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="6,12,0,4" />
+                                    <Button Content="ℹ  About BlackBoard" Command="{Binding SelectSettingsTabCommand}" CommandParameter="About">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource SidebarNavButtonStyle}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="About">
+                                                        <Setter Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </StackPanel>
                             </ScrollViewer>
-                        </DockPanel>
+                        </Border>
+
+                        <!-- Settings Detail Content Area -->
+                        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="20,16">
+                            <Grid MaxWidth="760" HorizontalAlignment="Left">
+                                <!-- GROUP 1: APPEARANCE -> Theme & Accent -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Appearance">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Theme &amp; Accent" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Personalize BlackBoard's Day/Night mode and accent highlights across menus, editor, terminal, and scrollbars." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <TextBlock Text="Theme Mode (Day / Night)" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="🌙 Night (Dark)" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SetThemeCommand}" CommandParameter="Dark" Margin="0,0,8,0" />
+                                                <Button Content="☀ Day (Light)" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SetThemeCommand}" CommandParameter="Light" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="Accent Color" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+                                            <ItemsControl ItemsSource="{Binding AccentPresets}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Width="28" Height="28" Margin="0,0,8,8" Cursor="Hand" BorderThickness="0"
+                                                                Command="{Binding DataContext.SetAccentCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}">
+                                                            <Button.Template>
+                                                                <ControlTemplate TargetType="Button">
+                                                                    <Border CornerRadius="14" Background="{Binding}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1.5" />
+                                                                </ControlTemplate>
+                                                            </Button.Template>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                                <TextBox x:Name="CustomHexBox" Text="{Binding AccentHex, UpdateSourceTrigger=PropertyChanged}" Width="110" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,6,0" />
+                                                <Button Content="Apply Hex" Style="{StaticResource AccentButtonStyle}" Command="{Binding SetAccentCommand}" CommandParameter="{Binding Text, ElementName=CustomHexBox}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- GROUP 1B: APPEARANCE -> Layout & Behavior -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Layout">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Layout &amp; Behavior" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Control workspace sidebar behavior and startup automation." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <CheckBox Content="Automatically collapse Workspace Sidebar when opening In-App Browser &amp; phpMyAdmin"
+                                                      IsChecked="{Binding AutoHideSidebarInBrowser}"
+                                                      Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,0,10" />
+                                            <CheckBox Content="Auto-start required background servers (MariaDB, Mailpit) on BlackBoard launch"
+                                                      IsChecked="{Binding AutoStartRequiredServers}"
+                                                      Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,0,14" />
+                                            <Button Content="Save Layout Settings" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveGeneralSettingsCommand}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- GROUP 2A: SERVERS & ADDONS -> Package Catalog -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Catalog">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Package Catalog" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Auto-updating GitHub Pages feed for Nginx, PHP, MariaDB, phpMyAdmin, Mailpit, Node.js, and tools." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="GitHub Pages Catalog JSON URL" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                                            <TextBox Text="{Binding CatalogUrl, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,10" />
+                                            <TextBlock Text="{Binding CatalogUpdatedAt, StringFormat='Last synced version: {0}'}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,12" />
+                                            <Button Content="Save &amp; Sync Catalog Now" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" Command="{Binding SyncCatalogCommand}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- GROUP 2B: SERVERS & ADDONS -> Addon Marketplace -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="Addons">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Addon Marketplace Settings" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Configure where BlackBoard fetches GitHub addons and stores downloaded extensions." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="GitHub Pages Addons Feed URL" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                                            <TextBox Text="{Binding AddonsCatalogUrl, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,12" />
+
+                                            <TextBlock Text="Installed Addons Directory" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,5" />
+                                            <Grid Margin="0,0,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Text="{Binding AddonsDirectory, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,6,0" />
+                                                <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SubtleButtonStyle}" Click="BrowseAddonsDir_Click" />
+                                            </Grid>
+
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="Save &amp; Sync Addons" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveGeneralSettingsCommand}" Margin="0,0,6,0" />
+                                                <Button Content="Open Addon Marketplace" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SelectSectionCommand}" CommandParameter="Market" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- GROUP 2C: SERVERS & ADDONS -> Server Defaults -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="ServerDefaults">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Server Defaults" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Default service ports used when launching MariaDB and phpMyAdmin. Use Installed Servers → Config for per-server forms." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="Default MariaDB Port" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding DefaultMariaDbPort, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" FontFamily="Consolas" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,12" />
+
+                                            <TextBlock Text="Default phpMyAdmin Port" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                                            <TextBox Text="{Binding DefaultPhpMyAdminPort, UpdateSourceTrigger=PropertyChanged}" Width="120" HorizontalAlignment="Left" FontFamily="Consolas" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,14" />
+
+                                            <Button Content="Save Server Defaults" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveGeneralSettingsCommand}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- GROUP 3A: WORKSPACE -> Paths & Storage -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="General">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Paths &amp; Storage" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Choose where BlackBoard installs server binaries and creates new .local project folders." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <TextBlock Text="Packages Install Directory" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                                            <Grid Margin="0,0,0,12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Text="{Binding PackagesDirectory, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,6,0" />
+                                                <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SubtleButtonStyle}" Click="BrowsePackagesDir_Click" />
+                                            </Grid>
+
+                                            <TextBlock Text="Default Local Sites (www) Root" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,4" />
+                                            <Grid Margin="0,0,0,14">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Grid.Column="0" Text="{Binding DefaultWwwRoot, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,6,0" />
+                                                <Button Grid.Column="1" Content="Browse..." Style="{StaticResource SubtleButtonStyle}" Click="BrowseWwwRoot_Click" />
+                                            </Grid>
+
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="Save Paths" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveGeneralSettingsCommand}" Margin="0,0,6,0" />
+                                                <Button Content="Sync Windows Hosts" Style="{StaticResource SubtleButtonStyle}" Command="{Binding SyncWindowsHostsCommand}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- GROUP 3B: WORKSPACE -> Editor & SSH -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="EditorSsh">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="Editor &amp; SSH" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Preferences for the built-in Monaco code editor and SFTP explorer." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="14">
+                                        <StackPanel>
+                                            <CheckBox Content="Enable Word Wrap by default in Code Editor" IsChecked="{Binding EditorWordWrapDefault}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,0,10" />
+                                            <CheckBox Content="Show Monaco Minimap by default in Code Editor" IsChecked="{Binding EditorMinimapDefault}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,0,10" />
+                                            <CheckBox Content="Enable Remote SFTP Directory Caching for instant folder navigation" IsChecked="{Binding EnableSftpDirectoryCache}" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" Margin="0,0,0,14" />
+                                            <Button Content="Save Editor &amp; SSH Settings" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" Command="{Binding SaveGeneralSettingsCommand}" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- GROUP 4: SYSTEM -> About BlackBoard -->
+                                <StackPanel>
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ActiveSettingsTab}" Value="About">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+
+                                    <TextBlock Text="About BlackBoard" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Local Developer Server, Site Control Center, IDE, phpMyAdmin &amp; SSH/SFTP Workbench." FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,14" />
+
+                                    <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="16">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                <Border Width="40" Height="40" CornerRadius="10" Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5" Margin="0,0,12,0">
+                                                    <TextBlock Text="BB" FontSize="18" FontWeight="ExtraBold" FontStyle="Italic" Foreground="{DynamicResource AccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                                <StackPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="BlackBoard v0.1.0" FontSize="14.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="Developed by ElevantTech • .NET 11 WPF" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <Button Content="Open GitHub Repository (BlackHatLK/BlackBoard)" HorizontalAlignment="Left" Style="{StaticResource AccentButtonStyle}" Click="OpenGitHubRepo_Click" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                        </ScrollViewer>
                     </Grid>
                 </Grid>
 

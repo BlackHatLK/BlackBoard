@@ -1,0 +1,43 @@
+<Window x:Class="BlackBoard.App.Views.EnvEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title=".env &amp; Secrets Manager — BlackBoard"
+        Width="560"
+        Height="480"
+        WindowStyle="None"
+        ResizeMode="CanResizeWithGrip"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource WindowBgBrush}">
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="34" ResizeBorderThickness="5" GlassFrameThickness="0" CornerRadius="0" />
+    </WindowChrome.WindowChrome>
+
+    <Border Background="{DynamicResource WindowBgBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="6">
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Background="{DynamicResource TopBarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,0,0,1" Padding="14,9" MouseLeftButtonDown="Header_MouseDown">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="✕" Width="28" Height="24" Style="{StaticResource CaptionButtonStyle}" Click="Cancel_Click" WindowChrome.IsHitTestVisibleInChrome="True" />
+                    <StackPanel>
+                        <TextBlock x:Name="TitleText" Text=".env &amp; Secrets Manager" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock x:Name="PathText" FontFamily="Consolas" FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <Border DockPanel.Dock="Bottom" Background="{DynamicResource TopBarBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="0,1,0,0" Padding="14,10">
+                <DockPanel>
+                    <Button Content="+ Add Variable" Style="{StaticResource SubtleButtonStyle}" Click="AddRow_Click" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Cancel" Style="{StaticResource SubtleButtonStyle}" Click="Cancel_Click" Margin="0,0,6,0" />
+                        <Button Content="Save .env" Style="{StaticResource AccentButtonStyle}" Click="Save_Click" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,10">
+                <StackPanel x:Name="RowsPanel" />
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

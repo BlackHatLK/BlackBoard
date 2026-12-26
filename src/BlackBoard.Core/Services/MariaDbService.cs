@@ -187,6 +187,61 @@ public sealed class MariaDbService
             : (false, err.Trim());
     }
 
+    public async Task<(bool Success, string FilePathOrError)> ExportDatabaseSqlAsync(
+        string packagesDirectory, string dbName, string outputDirectory, int port = 3306)
+    {
+        string clean = dbName.Trim();
+        if (!ValidDbNameRegex.IsMatch(clean))
+            return (false, "Invalid database name.");
+
+        string mariaRoot = Path.Combine(packagesDirectory, "mariadb");
+        if (!Directory.Exists(mariaRoot))
+            return (false, "MariaDB is not installed.");
+
+        string? dumpExe = Directory.EnumerateFiles(mariaRoot, "mariadb-dump.exe", SearchOption.AllDirectories).FirstOrDefault()
+                          ?? Directory.EnumerateFiles(mariaRoot, "mysqldump.exe", SearchOption.AllDirectories).FirstOrDefault();
+
+        if (dumpExe is null)
+            return (false, "mariadb-dump.exe was not found in the MariaDB package.");
+
+        try
+        {
+            Directory.CreateDirectory(outputDirectory);
+            string filePath = Path.Combine(outputDirectory, $"{clean}_{DateTime.Now:yyyyMMdd_HHmmss}.sql");
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = dumpExe,
+                Arguments = $"-h 127.0.0.1 -P {port} -u root --routines --triggers --single-transaction \"{clean}\"",
+                WorkingDirectory = Path.GetDirectoryName(dumpExe) ?? outputDirectory,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+
+            using var proc = Process.Start(psi);
+            if (proc is null) return (false, "Could not launch mariadb-dump.exe.");
+
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            string dumpSql = await outTask;
+            string err = await errTask;
+
+            if (proc.ExitCode != 0)
+                return (false, $"Backup failed: {err.Trim()}");
+
+            await File.WriteAllTextAsync(filePath, dumpSql);
+            return (true, filePath);
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Backup failed: {ex.Message}");
+        }
+    }
+
     private static async Task<(bool Success, string StdOut, string StdErr)> RunCliQueryAsync(
         string clientExe, int port, string? dbName, string sql, bool batchMode)
     {
