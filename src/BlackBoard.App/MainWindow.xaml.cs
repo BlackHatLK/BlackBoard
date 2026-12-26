@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 
     private readonly MainViewModel _viewModel;
     private bool _webViewInitialized;
+    private double _savedSidebarWidth = 240;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -27,6 +28,11 @@ public partial class MainWindow : Window
         _viewModel.NavigateBrowserRequested += async url => await NavigateBrowserAsync(url);
         _viewModel.DownloadPackageRequested += OnDownloadPackageRequested;
         _viewModel.OpenAddSiteDialogRequested += OnOpenAddSiteDialogRequested;
+        _viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsSidebarVisible))
+                ApplySidebarVisibility(_viewModel.IsSidebarVisible);
+        };
 
         CodeEditorView.SearchInFilesShortcutPressed += () => CodeExplorerView.FocusSearchInput();
 
@@ -44,7 +50,30 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         ClampToWorkArea();
+        ApplySidebarVisibility(_viewModel.IsSidebarVisible);
         await EnsureWebViewAsync();
+    }
+
+    private void ApplySidebarVisibility(bool visible)
+    {
+        if (visible)
+        {
+            SidebarBorder.Visibility = Visibility.Visible;
+            SidebarSplitter.Visibility = Visibility.Visible;
+            SidebarColumn.MinWidth = 175;
+            SidebarColumn.Width = new GridLength(_savedSidebarWidth >= 175 ? _savedSidebarWidth : 240);
+            SidebarSplitterColumn.Width = new GridLength(3);
+        }
+        else
+        {
+            if (SidebarColumn.ActualWidth >= 175)
+                _savedSidebarWidth = SidebarColumn.ActualWidth;
+            SidebarColumn.MinWidth = 0;
+            SidebarColumn.Width = new GridLength(0);
+            SidebarSplitterColumn.Width = new GridLength(0);
+            SidebarBorder.Visibility = Visibility.Collapsed;
+            SidebarSplitter.Visibility = Visibility.Collapsed;
+        }
     }
 
     /// <summary>
@@ -170,9 +199,28 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            _viewModel.ToggleSidebarCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (_viewModel.ActiveSection == "Code")
         {
-            if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+            if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control && e.OriginalSource is not System.Windows.Controls.TextBox)
+            {
+                _viewModel.Ide.UndoExplorerActionCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (((e.Key == Key.Y && Keyboard.Modifiers == ModifierKeys.Control) ||
+                      (e.Key == Key.Z && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))) &&
+                     e.OriginalSource is not System.Windows.Controls.TextBox)
+            {
+                _viewModel.Ide.RedoExplorerActionCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
             {
                 _viewModel.Ide.SaveActiveTabCommand.Execute(null);
                 e.Handled = true;

@@ -65,6 +65,17 @@ public partial class VsCodeExplorerControl : UserControl
             Vm.PasteItemCommand.Execute(null);
             e.Handled = true;
         }
+        else if (e.Key == Key.Z && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            Vm.UndoExplorerActionCommand.Execute(null);
+            e.Handled = true;
+        }
+        else if ((e.Key == Key.Y && Keyboard.Modifiers == ModifierKeys.Control) ||
+                 (e.Key == Key.Z && Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))
+        {
+            Vm.RedoExplorerActionCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void ExplorerTree_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

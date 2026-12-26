@@ -24,6 +24,9 @@
                                 <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}" />
                                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                             </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.35" />
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -215,6 +218,14 @@
                 <!-- PROJECT FOLDER HEADER BAR (VS Code Style with 4 Crisp Vector Icons) -->
                 <DockPanel DockPanel.Dock="Top" Margin="2,2,0,4">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- Undo Explorer Action -->
+                        <Button ToolTip="{Binding UndoExplorerTooltip}" IsEnabled="{Binding CanUndoExplorer}" Style="{StaticResource TinyIconBtnStyle}" Command="{Binding UndoExplorerActionCommand}">
+                            <TextBlock Text="↶" FontSize="12.5" Margin="0,-1,0,0" />
+                        </Button>
+                        <!-- Redo Explorer Action -->
+                        <Button ToolTip="{Binding RedoExplorerTooltip}" IsEnabled="{Binding CanRedoExplorer}" Style="{StaticResource TinyIconBtnStyle}" Command="{Binding RedoExplorerActionCommand}">
+                            <TextBlock Text="↷" FontSize="12.5" Margin="0,-1,0,0" />
+                        </Button>
                         <!-- New File -->
                         <Button ToolTip="New File..." Style="{StaticResource TinyIconBtnStyle}" Command="{Binding BeginNewFileCommand}">
                             <Path Width="12" Height="12" Stretch="Uniform"
@@ -275,6 +286,9 @@
                             <MenuItem Header="Rename" InputGestureText="F2" Command="{Binding BeginRenameCommand}" />
                             <MenuItem Header="Duplicate" Command="{Binding DuplicateItemCommand}" />
                             <MenuItem Header="Delete" InputGestureText="Del" Command="{Binding DeleteItemCommand}" />
+                            <Separator />
+                            <MenuItem Header="Undo" InputGestureText="Ctrl+Z" IsEnabled="{Binding CanUndoExplorer}" Command="{Binding UndoExplorerActionCommand}" />
+                            <MenuItem Header="Redo" InputGestureText="Ctrl+Y" IsEnabled="{Binding CanRedoExplorer}" Command="{Binding RedoExplorerActionCommand}" />
                             <Separator />
                             <MenuItem Header="Copy Path" Command="{Binding CopyPathCommand}" />
                             <MenuItem Header="Copy Relative Path" Command="{Binding CopyRelativePathCommand}" />

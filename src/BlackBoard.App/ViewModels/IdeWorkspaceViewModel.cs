@@ -54,6 +54,22 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
     private readonly Func<string> _getTheme;
     private readonly Func<string> _getAccent;
 
+    private enum ExplorerOpKind { Delete, Create, RenameOrMove }
+
+    private sealed record ExplorerUndoEntry(
+        ExplorerOpKind Kind,
+        string OriginalPath,
+        string SecondaryPath,
+        bool IsDirectory,
+        string DisplayName);
+
+    private readonly string _undoTrashRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ElevantTech", "BlackBoard", "undo-trash", Guid.NewGuid().ToString("N")[..8]);
+
+    private readonly Stack<ExplorerUndoEntry> _undoStack = new();
+    private readonly Stack<ExplorerUndoEntry> _redoStack = new();
+
     private FileSystemWatcher? _watcher;
     private CancellationTokenSource? _watcherDebounceCts;
     private CancellationTokenSource? _searchCts;
@@ -106,6 +122,14 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
     public bool HasActiveTab => ActiveTab is not null;
     public bool HasOpenTabs => OpenTabs.Count > 0;
     public bool HasClipboardItem => !string.IsNullOrEmpty(_clipboardPath) && (File.Exists(_clipboardPath) || Directory.Exists(_clipboardPath));
+    public bool CanUndoExplorer => _undoStack.Count > 0;
+    public bool CanRedoExplorer => _redoStack.Count > 0;
+    public string UndoExplorerTooltip => _undoStack.Count > 0
+        ? $"Undo {FormatOpLabel(_undoStack.Peek())} (Ctrl+Z)"
+        : "Nothing to Undo (Ctrl+Z)";
+    public string RedoExplorerTooltip => _redoStack.Count > 0
+        ? $"Redo {FormatOpLabel(_redoStack.Peek())} (Ctrl+Y)"
+        : "Nothing to Redo (Ctrl+Y)";
     public string SiteRootHeader => (SelectedSite?.Domain ?? "NO SITE SELECTED").ToUpperInvariant();
     public bool HasSearchScope => !string.IsNullOrWhiteSpace(SearchScopeFolder);
     public string SearchScopeDisplay => SelectedSite is not null && !string.IsNullOrWhiteSpace(SearchScopeFolder)
@@ -355,6 +379,7 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
                 if (node.IsDirectory)
                 {
                     Directory.CreateDirectory(targetPath);
+                    PushUndo(new ExplorerUndoEntry(ExplorerOpKind.Create, targetPath, string.Empty, true, newName));
                     _setStatus($"Created folder '{newName}'.");
                 }
                 else
@@ -362,6 +387,7 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
                     string? parentDir = Path.GetDirectoryName(targetPath);
                     if (!string.IsNullOrEmpty(parentDir)) Directory.CreateDirectory(parentDir);
                     if (!File.Exists(targetPath)) File.WriteAllText(targetPath, string.Empty);
+                    PushUndo(new ExplorerUndoEntry(ExplorerOpKind.Create, targetPath, string.Empty, false, newName));
                     _suppressTreeRebuild = false;
                     RefreshTree();
                     OpenFile(targetPath);
@@ -385,6 +411,7 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
                     File.Move(oldPath, newPath);
                     UpdateOpenTabAfterFileRename(oldPath, newPath);
                 }
+                PushUndo(new ExplorerUndoEntry(ExplorerOpKind.RenameOrMove, oldPath, newPath, node.IsDirectory, $"{node.Name} → {newName}"));
                 _setStatus($"Renamed '{node.Name}' → '{newName}'.");
             }
         }
@@ -460,16 +487,18 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
             string destPath = GetUniqueDestinationPath(destDir, name, isDir);
             if (_clipboardIsCut)
             {
+                string oldPath = _clipboardPath;
                 if (isDir)
                 {
-                    Directory.Move(_clipboardPath, destPath);
-                    UpdateOpenTabsAfterFolderRename(_clipboardPath, destPath);
+                    Directory.Move(oldPath, destPath);
+                    UpdateOpenTabsAfterFolderRename(oldPath, destPath);
                 }
                 else
                 {
-                    File.Move(_clipboardPath, destPath);
-                    UpdateOpenTabAfterFileRename(_clipboardPath, destPath);
+                    File.Move(oldPath, destPath);
+                    UpdateOpenTabAfterFileRename(oldPath, destPath);
                 }
+                PushUndo(new ExplorerUndoEntry(ExplorerOpKind.RenameOrMove, oldPath, destPath, isDir, name));
                 _clipboardPath = null;
                 _clipboardIsCut = false;
                 OnPropertyChanged(nameof(HasClipboardItem));
@@ -479,6 +508,7 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
             {
                 if (isDir) CopyDirectoryRecursive(_clipboardPath, destPath);
                 else File.Copy(_clipboardPath, destPath);
+                PushUndo(new ExplorerUndoEntry(ExplorerOpKind.Create, destPath, string.Empty, isDir, Path.GetFileName(destPath)));
                 _setStatus($"Pasted '{Path.GetFileName(destPath)}'.");
             }
 
@@ -501,6 +531,7 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
             string dir = Path.GetDirectoryName(target.FullPath) ?? string.Empty;
             string copyPath = GetUniqueDestinationPath(dir, target.Name, isDirectory: false, preferCopySuffix: true);
             File.Copy(target.FullPath, copyPath);
+            PushUndo(new ExplorerUndoEntry(ExplorerOpKind.Create, copyPath, string.Empty, false, Path.GetFileName(copyPath)));
             RefreshTree();
             OpenFile(copyPath);
             _setStatus($"Duplicated '{target.Name}' → '{Path.GetFileName(copyPath)}'.");
@@ -524,38 +555,24 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
         try
         {
             _suppressTreeRebuild = true;
+            CloseMatchingOpenTabs(targetPath, isDir);
 
-            // Close any matching open editor tabs first so nothing holds UI/editor state on the file
-            if (isDir)
+            string trashPath = AllocateTrashPath(targetName);
+            if (isDir && Directory.Exists(targetPath))
             {
-                string prefix = targetPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                foreach (var tab in OpenTabs.Where(t =>
-                    t.FullPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase) ||
-                    t.FullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
-                {
-                    CloseTab(tab);
-                }
-
-                if (Directory.Exists(targetPath))
-                {
-                    ClearReadOnlyRecursive(targetPath);
-                    Directory.Delete(targetPath, recursive: true);
-                }
+                ClearReadOnlyRecursive(targetPath);
+                MoveDirectorySafe(targetPath, trashPath);
+                PushUndo(new ExplorerUndoEntry(ExplorerOpKind.Delete, targetPath, trashPath, true, targetName));
             }
-            else
+            else if (!isDir && File.Exists(targetPath))
             {
-                var tab = OpenTabs.FirstOrDefault(t => t.FullPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase));
-                if (tab is not null) CloseTab(tab);
-
-                if (File.Exists(targetPath))
-                {
-                    File.SetAttributes(targetPath, FileAttributes.Normal);
-                    File.Delete(targetPath);
-                }
+                File.SetAttributes(targetPath, FileAttributes.Normal);
+                MoveFileSafe(targetPath, trashPath);
+                PushUndo(new ExplorerUndoEntry(ExplorerOpKind.Delete, targetPath, trashPath, false, targetName));
             }
 
             SelectedNode = null;
-            _setStatus($"Deleted '{targetName}'.");
+            _setStatus($"Deleted '{targetName}' (Press Ctrl+Z to undo).");
         }
         catch (Exception ex)
         {
@@ -567,6 +584,261 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
         }
 
         RefreshTree(autoOpenDefault: false);
+    }
+
+    [RelayCommand]
+    private void UndoExplorerAction()
+    {
+        if (_undoStack.Count == 0)
+        {
+            _setStatus("Nothing to undo in Explorer.");
+            return;
+        }
+
+        var entry = _undoStack.Pop();
+        try
+        {
+            _suppressTreeRebuild = true;
+            switch (entry.Kind)
+            {
+                case ExplorerOpKind.Delete:
+                    EnsureParentDir(entry.OriginalPath);
+                    if (entry.IsDirectory && Directory.Exists(entry.SecondaryPath))
+                        MoveDirectorySafe(entry.SecondaryPath, entry.OriginalPath);
+                    else if (!entry.IsDirectory && File.Exists(entry.SecondaryPath))
+                        MoveFileSafe(entry.SecondaryPath, entry.OriginalPath);
+
+                    _redoStack.Push(entry);
+                    _setStatus($"Undid delete: restored '{entry.DisplayName}' (Ctrl+Y to redo).");
+                    break;
+
+                case ExplorerOpKind.Create:
+                    CloseMatchingOpenTabs(entry.OriginalPath, entry.IsDirectory);
+                    string trashPath = string.IsNullOrEmpty(entry.SecondaryPath)
+                        ? AllocateTrashPath(Path.GetFileName(entry.OriginalPath))
+                        : entry.SecondaryPath;
+                    if (entry.IsDirectory && Directory.Exists(entry.OriginalPath))
+                    {
+                        ClearReadOnlyRecursive(entry.OriginalPath);
+                        MoveDirectorySafe(entry.OriginalPath, trashPath);
+                    }
+                    else if (!entry.IsDirectory && File.Exists(entry.OriginalPath))
+                    {
+                        File.SetAttributes(entry.OriginalPath, FileAttributes.Normal);
+                        MoveFileSafe(entry.OriginalPath, trashPath);
+                    }
+
+                    _redoStack.Push(entry with { SecondaryPath = trashPath });
+                    _setStatus($"Undid create: removed '{entry.DisplayName}' (Ctrl+Y to redo).");
+                    break;
+
+                case ExplorerOpKind.RenameOrMove:
+                    EnsureParentDir(entry.OriginalPath);
+                    if (entry.IsDirectory && Directory.Exists(entry.SecondaryPath))
+                    {
+                        MoveDirectorySafe(entry.SecondaryPath, entry.OriginalPath);
+                        UpdateOpenTabsAfterFolderRename(entry.SecondaryPath, entry.OriginalPath);
+                    }
+                    else if (!entry.IsDirectory && File.Exists(entry.SecondaryPath))
+                    {
+                        MoveFileSafe(entry.SecondaryPath, entry.OriginalPath);
+                        UpdateOpenTabAfterFileRename(entry.SecondaryPath, entry.OriginalPath);
+                    }
+
+                    _redoStack.Push(entry);
+                    _setStatus($"Undid move/rename: restored '{entry.DisplayName}' (Ctrl+Y to redo).");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _setStatus($"Undo failed: {ex.Message}");
+        }
+        finally
+        {
+            _suppressTreeRebuild = false;
+            NotifyUndoRedoChanged();
+        }
+
+        RefreshTree(autoOpenDefault: false);
+        if (entry.Kind is ExplorerOpKind.Delete or ExplorerOpKind.RenameOrMove)
+            HighlightNodeByPath(FileTree, entry.OriginalPath);
+    }
+
+    [RelayCommand]
+    private void RedoExplorerAction()
+    {
+        if (_redoStack.Count == 0)
+        {
+            _setStatus("Nothing to redo in Explorer.");
+            return;
+        }
+
+        var entry = _redoStack.Pop();
+        try
+        {
+            _suppressTreeRebuild = true;
+            switch (entry.Kind)
+            {
+                case ExplorerOpKind.Delete:
+                    CloseMatchingOpenTabs(entry.OriginalPath, entry.IsDirectory);
+                    string trashPath = string.IsNullOrEmpty(entry.SecondaryPath)
+                        ? AllocateTrashPath(entry.DisplayName)
+                        : entry.SecondaryPath;
+                    if (entry.IsDirectory && Directory.Exists(entry.OriginalPath))
+                    {
+                        ClearReadOnlyRecursive(entry.OriginalPath);
+                        MoveDirectorySafe(entry.OriginalPath, trashPath);
+                    }
+                    else if (!entry.IsDirectory && File.Exists(entry.OriginalPath))
+                    {
+                        File.SetAttributes(entry.OriginalPath, FileAttributes.Normal);
+                        MoveFileSafe(entry.OriginalPath, trashPath);
+                    }
+
+                    _undoStack.Push(entry with { SecondaryPath = trashPath });
+                    _setStatus($"Redid delete: removed '{entry.DisplayName}' (Ctrl+Z to undo).");
+                    break;
+
+                case ExplorerOpKind.Create:
+                    EnsureParentDir(entry.OriginalPath);
+                    if (entry.IsDirectory && Directory.Exists(entry.SecondaryPath))
+                        MoveDirectorySafe(entry.SecondaryPath, entry.OriginalPath);
+                    else if (!entry.IsDirectory && File.Exists(entry.SecondaryPath))
+                        MoveFileSafe(entry.SecondaryPath, entry.OriginalPath);
+
+                    _undoStack.Push(entry);
+                    _setStatus($"Redid create: restored '{entry.DisplayName}'.");
+                    break;
+
+                case ExplorerOpKind.RenameOrMove:
+                    EnsureParentDir(entry.SecondaryPath);
+                    if (entry.IsDirectory && Directory.Exists(entry.OriginalPath))
+                    {
+                        MoveDirectorySafe(entry.OriginalPath, entry.SecondaryPath);
+                        UpdateOpenTabsAfterFolderRename(entry.OriginalPath, entry.SecondaryPath);
+                    }
+                    else if (!entry.IsDirectory && File.Exists(entry.OriginalPath))
+                    {
+                        MoveFileSafe(entry.OriginalPath, entry.SecondaryPath);
+                        UpdateOpenTabAfterFileRename(entry.OriginalPath, entry.SecondaryPath);
+                    }
+
+                    _undoStack.Push(entry);
+                    _setStatus($"Redid move/rename: '{entry.DisplayName}'.");
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _setStatus($"Redo failed: {ex.Message}");
+        }
+        finally
+        {
+            _suppressTreeRebuild = false;
+            NotifyUndoRedoChanged();
+        }
+
+        RefreshTree(autoOpenDefault: false);
+        if (entry.Kind == ExplorerOpKind.Create)
+            HighlightNodeByPath(FileTree, entry.OriginalPath);
+        else if (entry.Kind == ExplorerOpKind.RenameOrMove)
+            HighlightNodeByPath(FileTree, entry.SecondaryPath);
+    }
+
+    private void PushUndo(ExplorerUndoEntry entry)
+    {
+        _undoStack.Push(entry);
+        _redoStack.Clear();
+        NotifyUndoRedoChanged();
+    }
+
+    private void NotifyUndoRedoChanged()
+    {
+        OnPropertyChanged(nameof(CanUndoExplorer));
+        OnPropertyChanged(nameof(CanRedoExplorer));
+        OnPropertyChanged(nameof(UndoExplorerTooltip));
+        OnPropertyChanged(nameof(RedoExplorerTooltip));
+    }
+
+    private static string FormatOpLabel(ExplorerUndoEntry e) => e.Kind switch
+    {
+        ExplorerOpKind.Delete => $"Delete '{e.DisplayName}'",
+        ExplorerOpKind.Create => $"Create '{e.DisplayName}'",
+        ExplorerOpKind.RenameOrMove => $"Rename/Move '{e.DisplayName}'",
+        _ => e.DisplayName
+    };
+
+    private string AllocateTrashPath(string name)
+    {
+        string slotDir = Path.Combine(_undoTrashRoot, Guid.NewGuid().ToString("N")[..10]);
+        Directory.CreateDirectory(slotDir);
+        return Path.Combine(slotDir, name);
+    }
+
+    private void CloseMatchingOpenTabs(string targetPath, bool isDir)
+    {
+        if (isDir)
+        {
+            string prefix = targetPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            foreach (var tab in OpenTabs.Where(t =>
+                t.FullPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase) ||
+                t.FullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                CloseTab(tab);
+            }
+        }
+        else
+        {
+            var tab = OpenTabs.FirstOrDefault(t => t.FullPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase));
+            if (tab is not null) CloseTab(tab);
+        }
+    }
+
+    private static void EnsureParentDir(string path)
+    {
+        string? parent = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+    }
+
+    private static void MoveFileSafe(string source, string dest)
+    {
+        EnsureParentDir(dest);
+        if (File.Exists(dest))
+        {
+            File.SetAttributes(dest, FileAttributes.Normal);
+            File.Delete(dest);
+        }
+        try
+        {
+            File.Move(source, dest);
+        }
+        catch (IOException)
+        {
+            File.Copy(source, dest, overwrite: true);
+            File.SetAttributes(source, FileAttributes.Normal);
+            File.Delete(source);
+        }
+    }
+
+    private static void MoveDirectorySafe(string source, string dest)
+    {
+        EnsureParentDir(dest);
+        if (Directory.Exists(dest))
+        {
+            ClearReadOnlyRecursive(dest);
+            Directory.Delete(dest, recursive: true);
+        }
+        try
+        {
+            Directory.Move(source, dest);
+        }
+        catch (IOException)
+        {
+            CopyDirectoryRecursive(source, dest);
+            ClearReadOnlyRecursive(source);
+            Directory.Delete(source, recursive: true);
+        }
     }
 
     private static void ClearReadOnlyRecursive(string dirPath)
@@ -665,6 +937,7 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
                 UpdateOpenTabAfterFileRename(sourcePath, destPath);
             }
 
+            PushUndo(new ExplorerUndoEntry(ExplorerOpKind.RenameOrMove, sourcePath, destPath, sourceNode.IsDirectory, sourceNode.Name));
             RefreshTree();
             string relDest = Path.GetRelativePath(SelectedSite.DocumentRoot, destDir);
             _setStatus($"Moved '{sourceNode.Name}' → {(relDest == "." ? SelectedSite.Domain : relDest)}");
@@ -1288,5 +1561,14 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
         _watcher?.Dispose();
         _watcherDebounceCts?.Cancel();
         _searchCts?.Cancel();
+        try
+        {
+            if (Directory.Exists(_undoTrashRoot))
+            {
+                ClearReadOnlyRecursive(_undoTrashRoot);
+                Directory.Delete(_undoTrashRoot, recursive: true);
+            }
+        }
+        catch { }
     }
 }

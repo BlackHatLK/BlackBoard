@@ -71,7 +71,12 @@ public sealed partial class MainViewModel : ObservableObject
     private string? _pendingPhpMyAdminDbName;
     private string _lastNonBrowserSection = "Dashboard";
     private string _lastNonBrowserSidebarMode = "Dashboard";
+    private bool _sidebarVisibleBeforeBrowser = true;
     [ObservableProperty] private string _browserBackTooltip = "Back to Dashboard";
+    [ObservableProperty] private bool _isSidebarVisible = true;
+    public string SidebarToggleTooltip => IsSidebarVisible
+        ? "Hide Workspace Sidebar (Ctrl+B)"
+        : "Show Workspace Sidebar (Ctrl+B)";
 
     // MariaDB Database Manager (Dashboard panel + phpMyAdmin)
     [ObservableProperty] private bool _isMariaDbInstalled;
@@ -190,15 +195,26 @@ public sealed partial class MainViewModel : ObservableObject
         _ = RefreshDatabasesAsync();
     }
 
+    partial void OnIsSidebarVisibleChanged(bool value) => OnPropertyChanged(nameof(SidebarToggleTooltip));
+
     partial void OnActiveSectionChanging(string? oldValue, string newValue)
     {
         if (newValue == "Browser" && !string.IsNullOrWhiteSpace(oldValue) && oldValue != "Browser")
         {
             _lastNonBrowserSection = oldValue;
             _lastNonBrowserSidebarMode = ActiveSidebarMode;
+            _sidebarVisibleBeforeBrowser = IsSidebarVisible;
             BrowserBackTooltip = $"Back to {oldValue}";
+            IsSidebarVisible = false;
+        }
+        else if (oldValue == "Browser" && newValue != "Browser")
+        {
+            IsSidebarVisible = _sidebarVisibleBeforeBrowser;
         }
     }
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarVisible = !IsSidebarVisible;
 
     partial void OnSearchQueryChanged(string value)
     {

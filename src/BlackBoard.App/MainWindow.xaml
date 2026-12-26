@@ -100,6 +100,7 @@
                                 <MenuItem Header="In-App Browser + DevTools" Command="{Binding SelectSectionCommand}" CommandParameter="Browser" />
                                 <MenuItem Header="SSH Terminal &amp; SFTP Explorer" Command="{Binding SelectSectionCommand}" CommandParameter="Ssh" />
                                 <Separator />
+                                <MenuItem Header="Toggle Workspace Sidebar" InputGestureText="Ctrl+B" Command="{Binding ToggleSidebarCommand}" />
                                 <MenuItem Header="Toggle Day / Night Theme" Command="{Binding ToggleThemeCommand}" />
                                 <MenuItem Header="Open Browser DevTools (F12)" Click="OpenDevTools_Click" />
                             </MenuItem>
@@ -152,8 +153,8 @@
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="46" />
-                    <ColumnDefinition Width="240" MinWidth="175" MaxWidth="460" />
-                    <ColumnDefinition Width="3" />
+                    <ColumnDefinition x:Name="SidebarColumn" Width="240" MinWidth="175" MaxWidth="460" />
+                    <ColumnDefinition x:Name="SidebarSplitterColumn" Width="3" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
@@ -242,11 +243,22 @@
                                       Data="M3,5 H21 V19 H3 Z M7,10 L10,12.5 L7,15 M12,15 H17" />
                             </Button>
                         </Border>
+                        <!-- Expand / Collapse Workspace Sidebar Toggle -->
+                        <Border BorderThickness="2,0,0,0" BorderBrush="Transparent" Padding="2,0" Margin="0,12,0,2">
+                            <Button ToolTip="{Binding SidebarToggleTooltip}" Style="{StaticResource ActivityRailButtonStyle}" Command="{Binding ToggleSidebarCommand}">
+                                <Path Width="15" Height="15" Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.6"
+                                      Fill="Transparent"
+                                      Data="M3,4 H21 V20 H3 Z M9,4 V20" />
+                            </Button>
+                        </Border>
                     </StackPanel>
                 </Border>
 
                 <!-- 2. Workspace Sidebar (Switches between Dashboard Nav & VS Code Site File Explorer) -->
-                <Border Grid.Column="1"
+                <Border x:Name="SidebarBorder"
+                        Grid.Column="1"
                         Background="{DynamicResource SidebarBgBrush}"
                         BorderBrush="{DynamicResource BorderSubtleBrush}"
                         BorderThickness="0,0,1,0"
@@ -373,7 +385,8 @@
                 </Border>
 
                 <!-- Resizable VS Code-style Sidebar Splitter -->
-                <GridSplitter Grid.Column="2"
+                <GridSplitter x:Name="SidebarSplitter"
+                              Grid.Column="2"
                               Width="3"
                               HorizontalAlignment="Stretch"
                               VerticalAlignment="Stretch"
@@ -1122,6 +1135,7 @@
                             <Border DockPanel.Dock="Top" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="6" Padding="6" Margin="0,0,0,8">
                                 <DockPanel>
                                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,6,0">
+                                        <Button Content="◧" ToolTip="{Binding SidebarToggleTooltip}" Style="{StaticResource SubtleButtonStyle}" Padding="7,3" Command="{Binding ToggleSidebarCommand}" Margin="0,0,5,0" />
                                         <Button Content="← Back" ToolTip="{Binding BrowserBackTooltip}" Style="{StaticResource AccentButtonStyle}" Command="{Binding NavigateBackFromBrowserCommand}" Margin="0,0,6,0" />
                                         <Button Content="←" ToolTip="Browser Page Back" Style="{StaticResource SubtleButtonStyle}" Click="BrowserBack_Click" Margin="0,0,4,0" />
                                         <Button Content="↻" ToolTip="Reload Page" Style="{StaticResource SubtleButtonStyle}" Click="BrowserReload_Click" />
