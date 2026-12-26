@@ -46,15 +46,13 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _availableCount;
     [ObservableProperty] private int _updateCount;
 
-    // Customer Live Share (Cloudflare Tunnel)
+    // Customer Live Share (Cloudflare Tunnel — runs silently in background)
     [ObservableProperty] private LocalSite? _selectedShareSite;
     [ObservableProperty] private bool _isTunnelRunning;
     [ObservableProperty] private bool _isTunnelStarting;
     [ObservableProperty] private bool _hasTunnelUrl;
     [ObservableProperty] private bool _isCloudflaredInstalled;
     [ObservableProperty] private string _tunnelPublicUrl = string.Empty;
-    [ObservableProperty] private string _tunnelStatusText = "Not sharing — select a local site and click Start Live Share.";
-    [ObservableProperty] private string _tunnelLogText = string.Empty;
 
     // New Local Site inputs
     [ObservableProperty] private string _newSiteDomain = string.Empty;
@@ -75,19 +73,15 @@ public sealed partial class MainViewModel : ObservableObject
     private string _lastNonBrowserSidebarMode = "Dashboard";
     [ObservableProperty] private string _browserBackTooltip = "Back to Dashboard";
 
-    // MariaDB Database Manager
+    // MariaDB Database Manager (Dashboard panel + phpMyAdmin)
     [ObservableProperty] private bool _isMariaDbInstalled;
     [ObservableProperty] private bool _isMariaDbRunning;
     [ObservableProperty] private string _mariaDbStatusText = "MariaDB not installed";
     [ObservableProperty] private bool _isAddingDatabase;
     [ObservableProperty] private string _newDatabaseName = string.Empty;
-    [ObservableProperty] private MariaDatabaseInfo? _selectedDatabase;
-    [ObservableProperty] private string _sqlQueryText = "SHOW TABLES;";
-    [ObservableProperty] private string _sqlResultOutput = string.Empty;
 
     public ObservableCollection<PortInfo> Ports { get; } = [];
     public ObservableCollection<MariaDatabaseInfo> MariaDatabases { get; } = [];
-    public ObservableCollection<string> SelectedDatabaseTables { get; } = [];
     public ObservableCollection<CatalogPackage> InstalledPackages { get; } = [];
     public ObservableCollection<CatalogPackage> AvailablePackages { get; } = [];
     public ObservableCollection<CatalogPackage> UpdatePackages { get; } = [];
@@ -157,13 +151,14 @@ public sealed partial class MainViewModel : ObservableObject
             settings,
             settingsService,
             Sites,
-            msg => StatusBanner = msg);
+            msg => StatusBanner = msg,
+            () => CurrentTheme,
+            () => AccentHex);
 
         _tunnelService.StageChanged += stage =>
             Application.Current?.Dispatcher.Invoke(() =>
             {
                 IsTunnelStarting = true;
-                TunnelStatusText = stage;
                 StatusBanner = stage;
             });
 
@@ -173,20 +168,9 @@ public sealed partial class MainViewModel : ObservableObject
                 IsTunnelStarting = false;
                 HasTunnelUrl = true;
                 TunnelPublicUrl = url;
-                TunnelStatusText = $"Live! Anyone with this link can view {SelectedShareSite?.Domain} in real time:";
                 try { Clipboard.SetText(url); } catch { }
                 try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
                 StatusBanner = $"Live Share ready & opened (copied): {url}";
-            });
-
-        _tunnelService.LogReceived += line =>
-            Application.Current?.Dispatcher.Invoke(() =>
-            {
-                TunnelLogText = string.IsNullOrEmpty(TunnelLogText)
-                    ? line
-                    : $"{TunnelLogText}{Environment.NewLine}{line}";
-                if (TunnelLogText.Length > 4000)
-                    TunnelLogText = TunnelLogText[^3500..];
             });
 
         _tunnelService.TunnelStopped += () =>
@@ -196,7 +180,6 @@ public sealed partial class MainViewModel : ObservableObject
                 IsTunnelStarting = false;
                 HasTunnelUrl = false;
                 TunnelPublicUrl = string.Empty;
-                TunnelStatusText = "Live sharing stopped.";
             });
 
         LoadManifestIntoCollections(initialManifest);
@@ -215,11 +198,6 @@ public sealed partial class MainViewModel : ObservableObject
             _lastNonBrowserSidebarMode = ActiveSidebarMode;
             BrowserBackTooltip = $"Back to {oldValue}";
         }
-    }
-
-    partial void OnSelectedDatabaseChanged(MariaDatabaseInfo? value)
-    {
-        _ = LoadSelectedDatabaseTablesAsync();
     }
 
     partial void OnSearchQueryChanged(string value)
@@ -484,17 +462,16 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         SelectedShareSite = site;
-        try { SiteScaffoldService.EnsureStarterPage(site); } catch { }
+        if (!string.IsNullOrWhiteSpace(site.DocumentRoot))
+            try { Directory.CreateDirectory(site.DocumentRoot); } catch { }
         _localSiteHost.SyncAndStart(Sites, PackagesDirectory);
 
-        TunnelLogText = string.Empty;
         TunnelPublicUrl = string.Empty;
 
         var (ok, msg) = _tunnelService.StartTunnel(site, PackagesDirectory);
         IsTunnelRunning = ok;
         IsTunnelStarting = ok;
         HasTunnelUrl = false;
-        TunnelStatusText = ok ? $"Starting tunnel for {site.Domain} — waiting for Cloudflare HTTPS URL..." : msg;
         StatusBanner = msg;
     }
 
@@ -503,8 +480,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         _tunnelService.Stop();
         IsTunnelRunning = false;
+        IsTunnelStarting = false;
+        HasTunnelUrl = false;
         TunnelPublicUrl = string.Empty;
-        TunnelStatusText = "Live sharing stopped.";
         StatusBanner = "Stopped Cloudflare Tunnel.";
     }
 
@@ -609,11 +587,6 @@ public sealed partial class MainViewModel : ObservableObject
         MariaDbStatusText = ok
             ? $"Running on 127.0.0.1:{port} (user: root) • {dbs.Count} database(s)"
             : $"MariaDB installed (port {port}) — stopped or initializing. Click Start MariaDB.";
-
-        if (SelectedDatabase is not null)
-            SelectedDatabase = MariaDatabases.FirstOrDefault(d => d.Name.Equals(SelectedDatabase.Name, StringComparison.OrdinalIgnoreCase));
-        else if (MariaDatabases.Count > 0)
-            SelectedDatabase = MariaDatabases[0];
     }
 
     [RelayCommand]
@@ -642,7 +615,6 @@ public sealed partial class MainViewModel : ObservableObject
             NewDatabaseName = string.Empty;
             IsAddingDatabase = false;
             await RefreshDatabasesAsync();
-            SelectedDatabase = MariaDatabases.FirstOrDefault(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -661,27 +633,6 @@ public sealed partial class MainViewModel : ObservableObject
         if (db is null) return;
         Clipboard.SetText(db.ConnectionString);
         StatusBanner = $"Copied connection URL: {db.ConnectionString}";
-    }
-
-    [RelayCommand]
-    private void InspectDatabase(MariaDatabaseInfo? db)
-    {
-        if (db is not null) SelectedDatabase = db;
-        ActiveSection = "Databases";
-        ActiveSidebarMode = "Dashboard";
-    }
-
-    [RelayCommand]
-    private async Task RunSqlQueryAsync()
-    {
-        if (string.IsNullOrWhiteSpace(SqlQueryText)) return;
-        var (_, output) = await _mariaDbService.ExecuteSqlAsync(
-            PackagesDirectory,
-            SelectedDatabase?.Name,
-            SqlQueryText.Trim(),
-            GetMariaDbPort());
-        SqlResultOutput = output;
-        await RefreshDatabasesAsync();
     }
 
     [RelayCommand]
@@ -727,17 +678,6 @@ public sealed partial class MainViewModel : ObservableObject
             : $"Opened phpMyAdmin for '{dbName}' in BlackBoard Browser.";
     }
 
-    private async Task LoadSelectedDatabaseTablesAsync()
-    {
-        SelectedDatabaseTables.Clear();
-        if (SelectedDatabase is null || !IsMariaDbRunning) return;
-        var (ok, tables, _) = await _mariaDbService.ListTablesAsync(PackagesDirectory, SelectedDatabase.Name, GetMariaDbPort());
-        if (ok)
-        {
-            foreach (var t in tables) SelectedDatabaseTables.Add(t);
-        }
-    }
-
     [RelayCommand]
     private async Task RefreshPortsAsync()
     {
@@ -765,6 +705,7 @@ public sealed partial class MainViewModel : ObservableObject
         _settings.ThemeMode = CurrentTheme;
         _settingsService.Save(_settings);
         Ide.NotifyThemeChanged();
+        Ssh.NotifyThemeChanged();
         StatusBanner = $"Switched to {CurrentTheme} theme.";
     }
 
@@ -779,6 +720,7 @@ public sealed partial class MainViewModel : ObservableObject
             _settings.AccentHex = normalized;
             _settingsService.Save(_settings);
             Ide.NotifyThemeChanged();
+            Ssh.NotifyThemeChanged();
             StatusBanner = $"Accent color updated to {normalized}.";
         }
         else
@@ -871,8 +813,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (site is null) return;
 
-        // Ensure starter index.php exists, hosts is mapped, and local HTTP router is listening
-        try { SiteScaffoldService.EnsureStarterPage(site); } catch { }
+        // Ensure document root exists, hosts is mapped, and local HTTP router is listening
+        if (!string.IsNullOrWhiteSpace(site.DocumentRoot))
+            try { Directory.CreateDirectory(site.DocumentRoot); } catch { }
         if (!_hostsService.AreDomainsMapped([site]))
             _hostsService.SyncHosts(Sites);
 

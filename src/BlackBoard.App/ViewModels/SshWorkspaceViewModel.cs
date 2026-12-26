@@ -15,8 +15,13 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     private readonly AppSettings _settings;
     private readonly SettingsService _settingsService;
     private readonly Action<string> _setStatus;
-    private readonly List<string> _commandHistory = [];
-    private int _historyIndex = -1;
+    private readonly Func<string> _getTheme;
+    private readonly Func<string> _getAccent;
+
+    private CancellationTokenSource? _remoteListCts;
+    private uint _termCols = 120;
+    private uint _termRows = 36;
+    private bool _syncingChmod;
 
     // Login Bar
     [ObservableProperty] private SshProfile? _selectedProfile;
@@ -30,10 +35,6 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private bool _isConnecting;
     [ObservableProperty] private string _connectionStatus = "Disconnected";
 
-    // Interactive SSH Terminal
-    [ObservableProperty] private string _terminalOutput = "SSH Terminal ready — enter your server credentials above and click Connect.\n";
-    [ObservableProperty] private string _terminalInput = string.Empty;
-
     // Local Explorer
     [ObservableProperty] private string _localPath = @"C:\www";
     [ObservableProperty] private RemoteFileItem? _selectedLocalItem;
@@ -42,12 +43,31 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private string _localInlineInput = string.Empty;
     public bool IsLocalInlineVisible => !string.IsNullOrEmpty(LocalInlineMode);
 
-    // Remote SFTP Explorer
+    // Remote SFTP Explorer + Directory Cache
     [ObservableProperty] private string _remotePath = "/";
     [ObservableProperty] private RemoteFileItem? _selectedRemoteItem;
-    [ObservableProperty] private string _remoteInlineMode = string.Empty; // "", "NewFile", "NewFolder", "Rename", "Chmod"
+    [ObservableProperty] private bool _isRemoteLoading;
+    [ObservableProperty] private string _remoteCacheStatus = string.Empty;
+    [ObservableProperty] private string _remoteInlineMode = string.Empty; // "", "NewFile", "NewFolder", "Rename"
     [ObservableProperty] private string _remoteInlineInput = string.Empty;
     public bool IsRemoteInlineVisible => !string.IsNullOrEmpty(RemoteInlineMode);
+
+    // Visual Chmod Permissions Panel
+    [ObservableProperty] private bool _isChmodVisible;
+    [ObservableProperty] private string _chmodTargetName = string.Empty;
+    [ObservableProperty] private string _chmodTargetPath = string.Empty;
+    [ObservableProperty] private bool _chmodTargetIsDirectory;
+    [ObservableProperty] private bool _chmodRecursive;
+    [ObservableProperty] private string _chmodOctal = "755";
+    [ObservableProperty] private bool _ownerRead = true;
+    [ObservableProperty] private bool _ownerWrite = true;
+    [ObservableProperty] private bool _ownerExec = true;
+    [ObservableProperty] private bool _groupRead = true;
+    [ObservableProperty] private bool _groupWrite;
+    [ObservableProperty] private bool _groupExec = true;
+    [ObservableProperty] private bool _otherRead = true;
+    [ObservableProperty] private bool _otherWrite;
+    [ObservableProperty] private bool _otherExec = true;
 
     // Transfer Progress
     [ObservableProperty] private bool _isTransferring;
@@ -60,16 +80,26 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
 
     public string ConnectButtonText => IsConnected ? "Disconnect" : (IsConnecting ? "Connecting..." : "Connect");
 
+    // Events bridged to real-time xterm.js WebView2 in SshWorkspaceControl
+    public event Action<string>? TerminalOutputChunk;
+    public event Action? TerminalClearRequested;
+    public event Action? TerminalFocusRequested;
+    public event Action<string, string>? TerminalThemeChanged;
+
     public SshWorkspaceViewModel(
         AppSettings settings,
         SettingsService settingsService,
         ObservableCollection<LocalSite> sites,
-        Action<string> setStatus)
+        Action<string> setStatus,
+        Func<string> getTheme,
+        Func<string> getAccent)
     {
         _settings = settings;
         _settingsService = settingsService;
         Sites = sites;
         _setStatus = setStatus;
+        _getTheme = getTheme;
+        _getAccent = getAccent;
 
         foreach (var p in settings.SshProfiles) SavedProfiles.Add(p);
 
@@ -77,13 +107,7 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         if (!string.IsNullOrWhiteSpace(initialLocal))
             LocalPath = initialLocal;
 
-        _ssh.TerminalOutputReceived += text =>
-            Application.Current?.Dispatcher.Invoke(() =>
-            {
-                TerminalOutput += text;
-                if (TerminalOutput.Length > 30000)
-                    TerminalOutput = TerminalOutput[^24000..];
-            });
+        _ssh.RawTerminalOutputReceived += chunk => TerminalOutputChunk?.Invoke(chunk);
 
         _ssh.ConnectionStateChanged += (connected, msg) =>
             Application.Current?.Dispatcher.Invoke(() =>
@@ -100,6 +124,67 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     partial void OnIsConnectingChanged(bool value) => OnPropertyChanged(nameof(ConnectButtonText));
     partial void OnLocalInlineModeChanged(string value) => OnPropertyChanged(nameof(IsLocalInlineVisible));
     partial void OnRemoteInlineModeChanged(string value) => OnPropertyChanged(nameof(IsRemoteInlineVisible));
+
+    partial void OnOwnerReadChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnOwnerWriteChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnOwnerExecChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnGroupReadChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnGroupWriteChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnGroupExecChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnOtherReadChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnOtherWriteChanged(bool value) => SyncOctalFromCheckboxes();
+    partial void OnOtherExecChanged(bool value) => SyncOctalFromCheckboxes();
+
+    partial void OnChmodOctalChanged(string value)
+    {
+        if (_syncingChmod) return;
+        string digits = (value ?? string.Empty).Trim();
+        if (digits.Length == 4 && digits[0] == '0') digits = digits[1..];
+        if (digits.Length != 3 || digits.Any(c => c < '0' || c > '7')) return;
+
+        _syncingChmod = true;
+        try
+        {
+            int o = digits[0] - '0';
+            int g = digits[1] - '0';
+            int t = digits[2] - '0';
+
+            OwnerRead = (o & 4) != 0;
+            OwnerWrite = (o & 2) != 0;
+            OwnerExec = (o & 1) != 0;
+
+            GroupRead = (g & 4) != 0;
+            GroupWrite = (g & 2) != 0;
+            GroupExec = (g & 1) != 0;
+
+            OtherRead = (t & 4) != 0;
+            OtherWrite = (t & 2) != 0;
+            OtherExec = (t & 1) != 0;
+        }
+        finally
+        {
+            _syncingChmod = false;
+        }
+    }
+
+    private void SyncOctalFromCheckboxes()
+    {
+        if (_syncingChmod) return;
+        _syncingChmod = true;
+        try
+        {
+            int o = (OwnerRead ? 4 : 0) + (OwnerWrite ? 2 : 0) + (OwnerExec ? 1 : 0);
+            int g = (GroupRead ? 4 : 0) + (GroupWrite ? 2 : 0) + (GroupExec ? 1 : 0);
+            int t = (OtherRead ? 4 : 0) + (OtherWrite ? 2 : 0) + (OtherExec ? 1 : 0);
+            ChmodOctal = $"{o}{g}{t}";
+        }
+        finally
+        {
+            _syncingChmod = false;
+        }
+    }
+
+    public void NotifyThemeChanged() => TerminalThemeChanged?.Invoke(_getTheme(), _getAccent());
 
     partial void OnSelectedProfileChanged(SshProfile? value)
     {
@@ -132,9 +217,12 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     {
         if (IsConnected)
         {
+            _remoteListCts?.Cancel();
             _ssh.Disconnect();
             RemoteItems.Clear();
-            TerminalOutput += "\n[Disconnected]\n";
+            RemoteCacheStatus = string.Empty;
+            IsChmodVisible = false;
+            TerminalOutputChunk?.Invoke("\r\n\x1b[33m[Disconnected]\x1b[0m\r\n");
             _setStatus("SSH session disconnected.");
             return;
         }
@@ -143,9 +231,11 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
 
         IsConnecting = true;
         ConnectionStatus = $"Connecting to {Username}@{Host}:{Port}...";
-        TerminalOutput += $"\nConnecting to {Username}@{Host}:{Port}...\n";
+        TerminalOutputChunk?.Invoke($"\r\n\x1b[36mConnecting to {Username}@{Host}:{Port}...\x1b[0m\r\n");
 
-        var (ok, msg, initialRemote) = await _ssh.ConnectAsync(Host, Port, Username, Password, PrivateKeyPath, null);
+        var (ok, msg, initialRemote) = await _ssh.ConnectAsync(
+            Host, Port, Username, Password, PrivateKeyPath, null, _termCols, _termRows);
+
         IsConnecting = false;
         ConnectionStatus = msg;
         _setStatus(msg);
@@ -154,11 +244,12 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         {
             IsConnected = true;
             RemotePath = initialRemote;
-            await RefreshRemoteAsync();
+            TerminalFocusRequested?.Invoke();
+            await LoadRemoteDirectoryAsync(forceRefresh: true);
         }
         else
         {
-            TerminalOutput += $"[Error] {msg}\n";
+            TerminalOutputChunk?.Invoke($"\x1b[31m[Error] {msg}\x1b[0m\r\n");
         }
     }
 
@@ -216,41 +307,51 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         _setStatus($"Deleted SSH profile '{name}'.");
     }
 
-    // ────────────────────────── INTERACTIVE SSH TERMINAL ──────────────────────────
+    // ────────────────────────── REAL-TIME SSH TERMINAL BRIDGE ──────────────────────────
 
-    [RelayCommand]
-    private void SendTerminalCommand()
+    public void SendRawTerminalInput(string data)
     {
-        if (!IsConnected)
-        {
-            _setStatus("Connect to an SSH server first.");
-            return;
-        }
-
-        string cmd = TerminalInput;
-        TerminalInput = string.Empty;
-
-        if (!string.IsNullOrWhiteSpace(cmd))
-        {
-            _commandHistory.Add(cmd);
-            _historyIndex = _commandHistory.Count;
-        }
-
-        _ssh.SendCommand(cmd);
+        if (!IsConnected) return;
+        _ssh.SendRaw(data);
     }
 
-    public void RecallHistory(int delta)
+    public void ResizeTerminal(int cols, int rows)
     {
-        if (_commandHistory.Count == 0) return;
-        _historyIndex = Math.Clamp(_historyIndex + delta, 0, _commandHistory.Count);
-        TerminalInput = _historyIndex < _commandHistory.Count ? _commandHistory[_historyIndex] : string.Empty;
+        if (cols < 20 || rows < 5) return;
+        _termCols = (uint)cols;
+        _termRows = (uint)rows;
+        _ssh.ResizeTerminal(_termCols, _termRows);
     }
 
     [RelayCommand]
-    private void SendCtrlC() => _ssh.SendControlC();
+    private void PasteToTerminal()
+    {
+        if (!IsConnected) return;
+        try
+        {
+            string text = Clipboard.GetText();
+            if (!string.IsNullOrEmpty(text))
+            {
+                _ssh.SendRaw(text.Replace("\r\n", "\r"));
+                TerminalFocusRequested?.Invoke();
+            }
+        }
+        catch { }
+    }
 
     [RelayCommand]
-    private void ClearTerminal() => TerminalOutput = string.Empty;
+    private void SendCtrlC()
+    {
+        _ssh.SendControlC();
+        TerminalFocusRequested?.Invoke();
+    }
+
+    [RelayCommand]
+    private void ClearTerminal()
+    {
+        TerminalClearRequested?.Invoke();
+        TerminalFocusRequested?.Invoke();
+    }
 
     // ────────────────────────── LOCAL FILE EXPLORER ──────────────────────────
 
@@ -332,6 +433,11 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private void BeginLocalInline(string mode)
     {
+        if (mode == "Rename" && (SelectedLocalItem is null || SelectedLocalItem.IsParentLink))
+        {
+            _setStatus("Select a local file or folder to rename.");
+            return;
+        }
         LocalInlineMode = mode;
         LocalInlineInput = mode == "Rename" ? (SelectedLocalItem?.Name ?? string.Empty) : string.Empty;
     }
@@ -377,12 +483,25 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     private void DeleteLocalSelected()
     {
         if (SelectedLocalItem is null || SelectedLocalItem.IsParentLink) return;
+        string name = SelectedLocalItem.Name;
+        string path = SelectedLocalItem.FullPath;
+        bool isDir = SelectedLocalItem.IsDirectory;
+
         try
         {
-            if (SelectedLocalItem.IsDirectory) Directory.Delete(SelectedLocalItem.FullPath, recursive: true);
-            else File.Delete(SelectedLocalItem.FullPath);
+            if (isDir)
+            {
+                foreach (var f in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+                    try { File.SetAttributes(f, FileAttributes.Normal); } catch { }
+                Directory.Delete(path, recursive: true);
+            }
+            else
+            {
+                File.SetAttributes(path, FileAttributes.Normal);
+                File.Delete(path);
+            }
             RefreshLocal();
-            _setStatus($"Deleted local '{SelectedLocalItem.Name}'.");
+            _setStatus($"Deleted local '{name}'.");
         }
         catch (Exception ex)
         {
@@ -410,24 +529,88 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         _setStatus($"Copied local path: {target}");
     }
 
-    // ────────────────────────── REMOTE SFTP EXPLORER ──────────────────────────
+    // ────────────────────────── CACHED REMOTE SFTP EXPLORER ──────────────────────────
 
     [RelayCommand]
-    private async Task RefreshRemoteAsync()
-    {
-        RemoteItems.Clear();
-        if (!IsConnected) return;
+    private Task RefreshRemoteAsync() => LoadRemoteDirectoryAsync(forceRefresh: true);
 
+    public Task NavigateRemotePathAsync() => LoadRemoteDirectoryAsync(forceRefresh: false);
+
+    private async Task LoadRemoteDirectoryAsync(bool forceRefresh)
+    {
+        if (!IsConnected)
+        {
+            RemoteItems.Clear();
+            RemoteCacheStatus = string.Empty;
+            return;
+        }
+
+        _remoteListCts?.Cancel();
+        _remoteListCts = new CancellationTokenSource();
+        var ct = _remoteListCts.Token;
+
+        string targetPath = SshSessionService.NormalizeRemotePath(RemotePath);
+        RemotePath = targetPath;
+
+        // Instant 0ms render from directory cache if available!
+        if (!forceRefresh && _ssh.TryGetCachedDirectory(targetPath, out var cachedItems, out var age))
+        {
+            PopulateRemoteItems(cachedItems);
+            int count = cachedItems.Count(i => !i.IsParentLink);
+            RemoteCacheStatus = $"Cached • {count} item(s)";
+
+            // Silent stale-while-revalidate if cached entry is older than 45 seconds
+            if (age.TotalSeconds > 45)
+                _ = RevalidateRemoteInBackgroundAsync(targetPath, ct);
+            return;
+        }
+
+        IsRemoteLoading = true;
+        RemoteCacheStatus = "Loading...";
         try
         {
-            RemotePath = SshSessionService.NormalizeRemotePath(RemotePath);
-            var list = await _ssh.ListRemoteDirectoryAsync(RemotePath);
-            foreach (var item in list) RemoteItems.Add(item);
+            var (list, fromCache) = await _ssh.ListRemoteDirectoryAsync(targetPath, forceRefresh, ct);
+            if (ct.IsCancellationRequested) return;
+
+            PopulateRemoteItems(list);
+            int count = list.Count(i => !i.IsParentLink);
+            RemoteCacheStatus = fromCache ? $"Cached • {count} item(s)" : $"Live • {count} item(s)";
         }
+        catch (OperationCanceledException) { }
         catch (Exception ex)
         {
+            RemoteCacheStatus = "Error";
             _setStatus($"SFTP list error: {ex.Message}");
         }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+                IsRemoteLoading = false;
+        }
+    }
+
+    private async Task RevalidateRemoteInBackgroundAsync(string targetPath, CancellationToken ct)
+    {
+        try
+        {
+            var (fresh, _) = await _ssh.ListRemoteDirectoryAsync(targetPath, forceRefresh: true, ct);
+            if (ct.IsCancellationRequested || RemotePath != targetPath) return;
+
+            Application.Current?.Dispatcher.Invoke(() =>
+            {
+                if (RemotePath != targetPath) return;
+                PopulateRemoteItems(fresh);
+                int count = fresh.Count(i => !i.IsParentLink);
+                RemoteCacheStatus = $"Live • {count} item(s)";
+            });
+        }
+        catch { }
+    }
+
+    private void PopulateRemoteItems(List<RemoteFileItem> list)
+    {
+        RemoteItems.Clear();
+        foreach (var item in list) RemoteItems.Add(item);
     }
 
     [RelayCommand]
@@ -435,7 +618,7 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     {
         if (!IsConnected) return;
         RemotePath = SshSessionService.GetRemoteParent(RemotePath);
-        await RefreshRemoteAsync();
+        await LoadRemoteDirectoryAsync(forceRefresh: false);
     }
 
     public async Task ActivateRemoteItemAsync(RemoteFileItem? item)
@@ -444,7 +627,7 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         if (item.IsDirectory)
         {
             RemotePath = item.FullPath;
-            await RefreshRemoteAsync();
+            await LoadRemoteDirectoryAsync(forceRefresh: false);
         }
         else
         {
@@ -456,13 +639,16 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
     private void BeginRemoteInline(string mode)
     {
         if (!IsConnected) { _setStatus("Connect to SSH first."); return; }
-        RemoteInlineMode = mode;
-        RemoteInlineInput = mode switch
+        IsChmodVisible = false;
+
+        if (mode == "Rename" && (SelectedRemoteItem is null || SelectedRemoteItem.IsParentLink))
         {
-            "Rename" => SelectedRemoteItem?.Name ?? string.Empty,
-            "Chmod" => "755",
-            _ => string.Empty
-        };
+            _setStatus("Select a remote file or folder to rename.");
+            return;
+        }
+
+        RemoteInlineMode = mode;
+        RemoteInlineInput = mode == "Rename" ? (SelectedRemoteItem?.Name ?? string.Empty) : string.Empty;
     }
 
     [RelayCommand]
@@ -489,18 +675,81 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
                 await _ssh.CreateRemoteFileAsync(SshSessionService.CombineRemote(RemotePath, val));
             else if (mode == "Rename" && SelectedRemoteItem is { IsParentLink: false })
                 await _ssh.RenameRemoteAsync(SelectedRemoteItem.FullPath, SshSessionService.CombineRemote(RemotePath, val));
-            else if (mode == "Chmod" && SelectedRemoteItem is { IsParentLink: false })
-            {
-                short modeOctal = Convert.ToInt16(val, 8);
-                await _ssh.ChangePermissionsAsync(SelectedRemoteItem.FullPath, modeOctal);
-            }
 
-            await RefreshRemoteAsync();
+            await LoadRemoteDirectoryAsync(forceRefresh: true);
             _setStatus($"Remote {mode} completed ({val}).");
         }
         catch (Exception ex)
         {
             _setStatus($"Remote {mode} failed: {ex.Message}");
+        }
+    }
+
+    // ────────────────────────── VISUAL PERMISSIONS (CHMOD) PANEL ──────────────────────────
+
+    [RelayCommand]
+    private void OpenChmodPanel()
+    {
+        if (!IsConnected) { _setStatus("Connect to SSH first."); return; }
+        if (SelectedRemoteItem is null || SelectedRemoteItem.IsParentLink)
+        {
+            _setStatus("Select a remote file or folder to change permissions.");
+            return;
+        }
+
+        CancelRemoteInline();
+        ChmodTargetName = SelectedRemoteItem.Name;
+        ChmodTargetPath = SelectedRemoteItem.FullPath;
+        ChmodTargetIsDirectory = SelectedRemoteItem.IsDirectory;
+        ChmodRecursive = false;
+        ChmodOctal = !string.IsNullOrWhiteSpace(SelectedRemoteItem.OctalPermissions)
+            ? SelectedRemoteItem.OctalPermissions
+            : (SelectedRemoteItem.IsDirectory ? "755" : "644");
+        // Ensure checkboxes reflect current mode even if octal matched previous value
+        OnChmodOctalChanged(ChmodOctal);
+        IsChmodVisible = true;
+    }
+
+    [RelayCommand]
+    private void ApplyChmodPreset(string octal)
+    {
+        if (!string.IsNullOrWhiteSpace(octal))
+            ChmodOctal = octal.Trim();
+    }
+
+    [RelayCommand]
+    private void CancelChmod() => IsChmodVisible = false;
+
+    [RelayCommand]
+    private async Task CommitChmodAsync()
+    {
+        if (!IsConnected || string.IsNullOrWhiteSpace(ChmodTargetPath)) return;
+
+        string digits = (ChmodOctal ?? string.Empty).Trim();
+        if (digits.Length == 4 && digits[0] == '0') digits = digits[1..];
+        if (digits.Length != 3 || digits.Any(c => c < '0' || c > '7') || !short.TryParse(digits, out short mode))
+        {
+            _setStatus($"Invalid permission mode '{ChmodOctal}'. Use 3 octal digits like 644 or 755.");
+            return;
+        }
+
+        string path = ChmodTargetPath;
+        string name = ChmodTargetName;
+        bool recursive = ChmodRecursive && ChmodTargetIsDirectory;
+        bool isDir = ChmodTargetIsDirectory;
+        IsChmodVisible = false;
+
+        try
+        {
+            IsRemoteLoading = true;
+            await _ssh.ChangePermissionsAsync(path, mode, recursive, isDir);
+            await LoadRemoteDirectoryAsync(forceRefresh: true);
+            _setStatus($"Updated permissions on '{name}' → {digits}{(recursive ? " (recursive)" : "")}.");
+        }
+        catch (Exception ex)
+        {
+            IsRemoteLoading = false;
+            _setStatus($"chmod failed on '{name}': {ex.Message}");
         }
     }
 
@@ -510,13 +759,15 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         if (!IsConnected || SelectedRemoteItem is null || SelectedRemoteItem.IsParentLink) return;
         try
         {
-            string name = SelectedRemoteItem.Name;
-            await _ssh.DeleteRemoteAsync(SelectedRemoteItem);
-            await RefreshRemoteAsync();
-            _setStatus($"Deleted remote '{name}'.");
+            var item = SelectedRemoteItem;
+            IsRemoteLoading = true;
+            await _ssh.DeleteRemoteAsync(item);
+            await LoadRemoteDirectoryAsync(forceRefresh: true);
+            _setStatus($"Deleted remote '{item.Name}'.");
         }
         catch (Exception ex)
         {
+            IsRemoteLoading = false;
             _setStatus($"Remote delete failed: {ex.Message}");
         }
     }
@@ -529,6 +780,7 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
             ? SelectedRemoteItem.FullPath
             : RemotePath;
         _ssh.SendCommand($"cd \"{target}\" && ls -la");
+        TerminalFocusRequested?.Invoke();
     }
 
     [RelayCommand]
@@ -557,7 +809,7 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         {
             await _ssh.UploadAsync(SelectedLocalItem.FullPath, RemotePath, msg =>
                 Application.Current?.Dispatcher.Invoke(() => TransferStatus = msg));
-            await RefreshRemoteAsync();
+            await LoadRemoteDirectoryAsync(forceRefresh: true);
             TransferStatus = $"Uploaded '{SelectedLocalItem.Name}' → {RemotePath}";
             _setStatus(TransferStatus);
         }
@@ -603,5 +855,10 @@ public sealed partial class SshWorkspaceViewModel : ObservableObject, IDisposabl
         }
     }
 
-    public void Dispose() => _ssh.Dispose();
+    public void Dispose()
+    {
+        _remoteListCts?.Cancel();
+        _remoteListCts?.Dispose();
+        _ssh.Dispose();
+    }
 }

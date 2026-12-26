@@ -230,7 +230,8 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
         FileTree.Clear();
         if (SelectedSite is null) return;
 
-        try { SiteScaffoldService.EnsureStarterPage(SelectedSite); } catch { }
+        if (!string.IsNullOrWhiteSpace(SelectedSite.DocumentRoot))
+            try { Directory.CreateDirectory(SelectedSite.DocumentRoot); } catch { }
 
         var nodes = WorkspaceFileService.LoadTree(SelectedSite.DocumentRoot);
         RestoreExpandedState(nodes, expandedPaths, autoExpandTopLevel: expandedPaths.Count == 0);
@@ -516,28 +517,67 @@ public sealed partial class IdeWorkspaceViewModel : ObservableObject, IDisposabl
         var target = node ?? SelectedNode;
         if (target is null || target.IsNew) return;
 
+        string targetPath = target.FullPath;
+        string targetName = target.Name;
+        bool isDir = target.IsDirectory;
+
         try
         {
-            if (target.IsDirectory && Directory.Exists(target.FullPath))
+            _suppressTreeRebuild = true;
+
+            // Close any matching open editor tabs first so nothing holds UI/editor state on the file
+            if (isDir)
             {
-                Directory.Delete(target.FullPath, recursive: true);
-                foreach (var tab in OpenTabs.Where(t => t.FullPath.StartsWith(target.FullPath, StringComparison.OrdinalIgnoreCase)).ToList())
+                string prefix = targetPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                foreach (var tab in OpenTabs.Where(t =>
+                    t.FullPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase) ||
+                    t.FullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).ToList())
+                {
                     CloseTab(tab);
+                }
+
+                if (Directory.Exists(targetPath))
+                {
+                    ClearReadOnlyRecursive(targetPath);
+                    Directory.Delete(targetPath, recursive: true);
+                }
             }
-            else if (File.Exists(target.FullPath))
+            else
             {
-                File.Delete(target.FullPath);
-                var tab = OpenTabs.FirstOrDefault(t => t.FullPath.Equals(target.FullPath, StringComparison.OrdinalIgnoreCase));
+                var tab = OpenTabs.FirstOrDefault(t => t.FullPath.Equals(targetPath, StringComparison.OrdinalIgnoreCase));
                 if (tab is not null) CloseTab(tab);
+
+                if (File.Exists(targetPath))
+                {
+                    File.SetAttributes(targetPath, FileAttributes.Normal);
+                    File.Delete(targetPath);
+                }
             }
 
             SelectedNode = null;
-            RefreshTree();
-            _setStatus($"Deleted '{target.Name}'.");
+            _setStatus($"Deleted '{targetName}'.");
         }
         catch (Exception ex)
         {
-            _setStatus($"Delete failed: {ex.Message}");
+            _setStatus($"Delete failed for '{targetName}': {ex.Message}");
+        }
+        finally
+        {
+            _suppressTreeRebuild = false;
+        }
+
+        RefreshTree(autoOpenDefault: false);
+    }
+
+    private static void ClearReadOnlyRecursive(string dirPath)
+    {
+        foreach (var file in Directory.EnumerateFiles(dirPath, "*", SearchOption.AllDirectories))
+        {
+            try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+        }
+        foreach (var dir in Directory.EnumerateDirectories(dirPath, "*", SearchOption.AllDirectories))
+        {
+            try { File.SetAttributes(dir, FileAttributes.Normal); } catch { }
         }
     }
 

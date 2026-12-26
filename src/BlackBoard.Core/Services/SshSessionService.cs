@@ -1,5 +1,5 @@
+using System.Collections.Concurrent;
 using System.Text;
-using System.Text.RegularExpressions;
 using BlackBoard.Core.Models;
 using Renci.SshNet;
 using Renci.SshNet.Sftp;
@@ -8,20 +8,27 @@ namespace BlackBoard.Core.Services;
 
 public sealed class SshSessionService : IDisposable
 {
-    // Strips ANSI CSI / OSC / control escape sequences so WPF terminal output stays crisp
-    private static readonly Regex AnsiRegex = new(
-        @"\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1B]*(?:\x07|\x1B\\)|[@-Z\\-_])",
-        RegexOptions.Compiled);
+    private sealed record CachedRemoteDir(List<RemoteFileItem> Items, DateTime CachedAtUtc);
+
+    private readonly ConcurrentDictionary<string, CachedRemoteDir> _dirCache = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _sftpLock = new(1, 1);
+    private readonly object _writeLock = new();
 
     private SshClient? _sshClient;
     private SftpClient? _sftpClient;
     private ShellStream? _shellStream;
     private CancellationTokenSource? _readCts;
 
+    private uint _termCols = 120;
+    private uint _termRows = 36;
+
     public bool IsConnected => _sshClient?.IsConnected == true && _sftpClient?.IsConnected == true;
     public string ConnectedHostLabel { get; private set; } = string.Empty;
 
-    public event Action<string>? TerminalOutputReceived;
+    /// <summary>
+    /// Raw UTF-8 terminal stream including full ANSI/VT100 escape sequences (0ms real-time).
+    /// </summary>
+    public event Action<string>? RawTerminalOutputReceived;
     public event Action<bool, string>? ConnectionStateChanged;
 
     public async Task<(bool Success, string Message, string InitialRemotePath)> ConnectAsync(
@@ -31,6 +38,8 @@ public sealed class SshSessionService : IDisposable
         string? password,
         string? privateKeyPath,
         string? keyPassphrase,
+        uint cols = 120,
+        uint rows = 36,
         CancellationToken ct = default)
     {
         Disconnect();
@@ -39,6 +48,8 @@ public sealed class SshSessionService : IDisposable
             return (false, "Host and Username are required.", "/");
 
         port = port is > 0 and <= 65535 ? port : 22;
+        _termCols = Math.Max(20u, cols);
+        _termRows = Math.Max(5u, rows);
 
         try
         {
@@ -78,8 +89,15 @@ public sealed class SshSessionService : IDisposable
             {
                 ct.ThrowIfCancellationRequested();
 
-                var ssh = new SshClient(connInfo);
-                var sftp = new SftpClient(connInfo);
+                var ssh = new SshClient(connInfo)
+                {
+                    KeepAliveInterval = TimeSpan.FromSeconds(15)
+                };
+                var sftp = new SftpClient(connInfo)
+                {
+                    KeepAliveInterval = TimeSpan.FromSeconds(15),
+                    BufferSize = 64 * 1024
+                };
 
                 try
                 {
@@ -87,7 +105,8 @@ public sealed class SshSessionService : IDisposable
                     sftp.Connect();
                     initialPath = string.IsNullOrWhiteSpace(sftp.WorkingDirectory) ? "/" : sftp.WorkingDirectory;
 
-                    var shell = ssh.CreateShellStream("xterm", 120, 36, 800, 600, 4096);
+                    // Real xterm-256color PTY matching current terminal viewport dimensions
+                    var shell = ssh.CreateShellStream("xterm-256color", _termCols, _termRows, 0, 0, 8192);
 
                     _sshClient = ssh;
                     _sftpClient = sftp;
@@ -102,7 +121,7 @@ public sealed class SshSessionService : IDisposable
             }, ct);
 
             ConnectedHostLabel = $"{username.Trim()}@{host.Trim()}:{port}";
-            StartShellReader();
+            StartRealTimeShellReader();
             ConnectionStateChanged?.Invoke(true, $"Connected to {ConnectedHostLabel}");
             return (true, $"Connected to {ConnectedHostLabel}", initialPath);
         }
@@ -113,70 +132,145 @@ public sealed class SshSessionService : IDisposable
         }
     }
 
-    public void SendCommand(string command)
+    /// <summary>
+    /// Streams raw keystrokes/escape sequences directly to the remote PTY with zero buffering delay.
+    /// </summary>
+    public void SendRaw(string data)
     {
-        if (_shellStream is null || !IsConnected) return;
+        var stream = _shellStream;
+        if (stream is null || !IsConnected || string.IsNullOrEmpty(data)) return;
+
         try
         {
-            _shellStream.WriteLine(command);
-            _shellStream.Flush();
+            byte[] bytes = Encoding.UTF8.GetBytes(data);
+            lock (_writeLock)
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush();
+            }
         }
         catch (Exception ex)
         {
-            TerminalOutputReceived?.Invoke($"\n[Write error: {ex.Message}]\n");
+            RawTerminalOutputReceived?.Invoke($"\r\n\x1b[31m[Write error: {ex.Message}]\x1b[0m\r\n");
         }
     }
 
-    public void SendControlC()
+    public void SendCommand(string command) => SendRaw(command + "\r");
+
+    public void SendControlC() => SendRaw("\x03");
+
+    public void ResizeTerminal(uint cols, uint rows)
     {
-        if (_shellStream is null || !IsConnected) return;
+        _termCols = Math.Max(20u, cols);
+        _termRows = Math.Max(5u, rows);
+
+        var stream = _shellStream;
+        if (stream is null || !IsConnected) return;
+
         try
         {
-            _shellStream.WriteByte(3); // ETX (Ctrl+C)
-            _shellStream.Flush();
+            lock (_writeLock)
+            {
+                stream.ChangeWindowSize(_termCols, _termRows, 0, 0);
+            }
         }
         catch { }
     }
 
-    public async Task<List<RemoteFileItem>> ListRemoteDirectoryAsync(string remotePath)
+    // ────────────────────────── CACHED SFTP EXPLORER ──────────────────────────
+
+    public bool TryGetCachedDirectory(string remotePath, out List<RemoteFileItem> items, out TimeSpan age)
     {
-        var items = new List<RemoteFileItem>();
-        if (_sftpClient is null || !_sftpClient.IsConnected) return items;
-
-        return await Task.Run(() =>
+        string normalized = NormalizeRemotePath(remotePath);
+        if (_dirCache.TryGetValue(normalized, out var cached))
         {
-            string normalized = NormalizeRemotePath(remotePath);
-            if (normalized != "/")
+            items = cached.Items;
+            age = DateTime.UtcNow - cached.CachedAtUtc;
+            return true;
+        }
+        items = [];
+        age = TimeSpan.Zero;
+        return false;
+    }
+
+    public void InvalidateCache(string? remotePath = null)
+    {
+        if (string.IsNullOrWhiteSpace(remotePath))
+        {
+            _dirCache.Clear();
+            return;
+        }
+
+        string normalized = NormalizeRemotePath(remotePath);
+        _dirCache.TryRemove(normalized, out _);
+
+        string prefix = normalized == "/" ? "/" : normalized + "/";
+        foreach (var key in _dirCache.Keys.ToList())
+        {
+            if (key.StartsWith(prefix, StringComparison.Ordinal))
+                _dirCache.TryRemove(key, out _);
+        }
+    }
+
+    public async Task<(List<RemoteFileItem> Items, bool FromCache)> ListRemoteDirectoryAsync(
+        string remotePath,
+        bool forceRefresh = false,
+        CancellationToken ct = default)
+    {
+        if (_sftpClient is null || !_sftpClient.IsConnected)
+            return ([], false);
+
+        string normalized = NormalizeRemotePath(remotePath);
+
+        if (!forceRefresh && _dirCache.TryGetValue(normalized, out var cached))
+            return (cached.Items, true);
+
+        await _sftpLock.WaitAsync(ct);
+        try
+        {
+            return await Task.Run(() =>
             {
-                items.Add(new RemoteFileItem
+                ct.ThrowIfCancellationRequested();
+                var items = new List<RemoteFileItem>();
+
+                if (normalized != "/")
                 {
-                    Name = "..",
-                    FullPath = GetRemoteParent(normalized),
-                    IsDirectory = true,
-                    IsParentLink = true
-                });
-            }
+                    items.Add(new RemoteFileItem
+                    {
+                        Name = "..",
+                        FullPath = GetRemoteParent(normalized),
+                        IsDirectory = true,
+                        IsParentLink = true
+                    });
+                }
 
-            var entries = _sftpClient.ListDirectory(normalized)
-                .Where(e => e.Name is not "." and not "..")
-                .OrderByDescending(e => e.IsDirectory)
-                .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
+                var entries = _sftpClient.ListDirectory(normalized)
+                    .Where(e => e.Name is not "." and not "..")
+                    .OrderByDescending(e => e.IsDirectory)
+                    .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
 
-            foreach (ISftpFile entry in entries)
-            {
-                items.Add(new RemoteFileItem
+                foreach (ISftpFile entry in entries)
                 {
-                    Name = entry.Name,
-                    FullPath = entry.FullName,
-                    IsDirectory = entry.IsDirectory,
-                    SizeBytes = entry.Length,
-                    ModifiedUtc = entry.LastWriteTimeUtc,
-                    Permissions = FormatPermissions(entry.Attributes)
-                });
-            }
+                    items.Add(new RemoteFileItem
+                    {
+                        Name = entry.Name,
+                        FullPath = entry.FullName,
+                        IsDirectory = entry.IsDirectory,
+                        SizeBytes = entry.Length,
+                        ModifiedUtc = entry.LastWriteTimeUtc,
+                        Permissions = FormatPermissions(entry.Attributes),
+                        OctalPermissions = FormatOctalPermissions(entry.Attributes)
+                    });
+                }
 
-            return items;
-        });
+                _dirCache[normalized] = new CachedRemoteDir(items, DateTime.UtcNow);
+                return (items, false);
+            }, ct);
+        }
+        finally
+        {
+            _sftpLock.Release();
+        }
     }
 
     public async Task UploadAsync(string localPath, string remoteDirectory, Action<string>? progress = null)
@@ -184,22 +278,31 @@ public sealed class SshSessionService : IDisposable
         if (_sftpClient is null || !_sftpClient.IsConnected)
             throw new InvalidOperationException("Not connected to SFTP.");
 
-        await Task.Run(() =>
+        await _sftpLock.WaitAsync();
+        try
         {
-            if (Directory.Exists(localPath))
+            await Task.Run(() =>
             {
-                string folderName = Path.GetFileName(localPath.TrimEnd(Path.DirectorySeparatorChar));
-                string targetRemoteDir = CombineRemote(remoteDirectory, folderName);
-                UploadDirectoryRecursive(_sftpClient, localPath, targetRemoteDir, progress);
-            }
-            else if (File.Exists(localPath))
-            {
-                string remoteFile = CombineRemote(remoteDirectory, Path.GetFileName(localPath));
-                progress?.Invoke($"Uploading {Path.GetFileName(localPath)} → {remoteFile}");
-                using var fs = File.OpenRead(localPath);
-                _sftpClient.UploadFile(fs, remoteFile, canOverride: true);
-            }
-        });
+                if (Directory.Exists(localPath))
+                {
+                    string folderName = Path.GetFileName(localPath.TrimEnd(Path.DirectorySeparatorChar));
+                    string targetRemoteDir = CombineRemote(remoteDirectory, folderName);
+                    UploadDirectoryRecursive(_sftpClient, localPath, targetRemoteDir, progress);
+                }
+                else if (File.Exists(localPath))
+                {
+                    string remoteFile = CombineRemote(remoteDirectory, Path.GetFileName(localPath));
+                    progress?.Invoke($"Uploading {Path.GetFileName(localPath)} → {remoteFile}");
+                    using var fs = File.OpenRead(localPath);
+                    _sftpClient.UploadFile(fs, remoteFile, canOverride: true);
+                }
+            });
+            InvalidateCache(remoteDirectory);
+        }
+        finally
+        {
+            _sftpLock.Release();
+        }
     }
 
     public async Task DownloadAsync(RemoteFileItem remoteItem, string localDirectory, Action<string>? progress = null)
@@ -207,54 +310,135 @@ public sealed class SshSessionService : IDisposable
         if (_sftpClient is null || !_sftpClient.IsConnected)
             throw new InvalidOperationException("Not connected to SFTP.");
 
-        await Task.Run(() =>
+        await _sftpLock.WaitAsync();
+        try
         {
-            Directory.CreateDirectory(localDirectory);
-            if (remoteItem.IsDirectory)
+            await Task.Run(() =>
             {
-                string localTarget = Path.Combine(localDirectory, remoteItem.Name);
-                DownloadDirectoryRecursive(_sftpClient, remoteItem.FullPath, localTarget, progress);
-            }
-            else
-            {
-                string localFile = Path.Combine(localDirectory, remoteItem.Name);
-                progress?.Invoke($"Downloading {remoteItem.Name} → {localFile}");
-                using var fs = File.Create(localFile);
-                _sftpClient.DownloadFile(remoteItem.FullPath, fs);
-            }
-        });
+                Directory.CreateDirectory(localDirectory);
+                if (remoteItem.IsDirectory)
+                {
+                    string localTarget = Path.Combine(localDirectory, remoteItem.Name);
+                    DownloadDirectoryRecursive(_sftpClient, remoteItem.FullPath, localTarget, progress);
+                }
+                else
+                {
+                    string localFile = Path.Combine(localDirectory, remoteItem.Name);
+                    progress?.Invoke($"Downloading {remoteItem.Name} → {localFile}");
+                    using var fs = File.Create(localFile);
+                    _sftpClient.DownloadFile(remoteItem.FullPath, fs);
+                }
+            });
+        }
+        finally
+        {
+            _sftpLock.Release();
+        }
     }
 
-    public Task CreateRemoteDirectoryAsync(string remotePath) =>
-        Task.Run(() => _sftpClient?.CreateDirectory(remotePath));
-
-    public Task CreateRemoteFileAsync(string remotePath) =>
-        Task.Run(() =>
+    public async Task CreateRemoteDirectoryAsync(string remotePath)
+    {
+        if (_sftpClient is null) return;
+        await _sftpLock.WaitAsync();
+        try
         {
-            if (_sftpClient is null) return;
-            using var ms = new MemoryStream();
-            _sftpClient.UploadFile(ms, remotePath, canOverride: false);
-        });
-
-    public Task RenameRemoteAsync(string oldPath, string newPath) =>
-        Task.Run(() => _sftpClient?.RenameFile(oldPath, newPath));
-
-    public Task DeleteRemoteAsync(RemoteFileItem item) =>
-        Task.Run(() =>
+            await Task.Run(() => _sftpClient.CreateDirectory(remotePath));
+            InvalidateCache(GetRemoteParent(remotePath));
+        }
+        finally
         {
-            if (_sftpClient is null) return;
-            if (item.IsDirectory) DeleteRemoteDirectoryRecursive(_sftpClient, item.FullPath);
-            else _sftpClient.DeleteFile(item.FullPath);
-        });
+            _sftpLock.Release();
+        }
+    }
 
-    public Task ChangePermissionsAsync(string remotePath, short octalMode) =>
-        Task.Run(() => _sftpClient?.ChangePermissions(remotePath, octalMode));
+    public async Task CreateRemoteFileAsync(string remotePath)
+    {
+        if (_sftpClient is null) return;
+        await _sftpLock.WaitAsync();
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var ms = new MemoryStream();
+                _sftpClient.UploadFile(ms, remotePath, canOverride: false);
+            });
+            InvalidateCache(GetRemoteParent(remotePath));
+        }
+        finally
+        {
+            _sftpLock.Release();
+        }
+    }
+
+    public async Task RenameRemoteAsync(string oldPath, string newPath)
+    {
+        if (_sftpClient is null) return;
+        await _sftpLock.WaitAsync();
+        try
+        {
+            await Task.Run(() => _sftpClient.RenameFile(oldPath, newPath));
+            InvalidateCache(GetRemoteParent(oldPath));
+            InvalidateCache(GetRemoteParent(newPath));
+            InvalidateCache(oldPath);
+        }
+        finally
+        {
+            _sftpLock.Release();
+        }
+    }
+
+    public async Task DeleteRemoteAsync(RemoteFileItem item)
+    {
+        if (_sftpClient is null) return;
+        await _sftpLock.WaitAsync();
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (item.IsDirectory) DeleteRemoteDirectoryRecursive(_sftpClient, item.FullPath);
+                else _sftpClient.DeleteFile(item.FullPath);
+            });
+            InvalidateCache(GetRemoteParent(item.FullPath));
+            InvalidateCache(item.FullPath);
+        }
+        finally
+        {
+            _sftpLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Applies POSIX permissions via SSH.NET decimal-encoded octal mode (e.g. 755, 644, 600).
+    /// </summary>
+    public async Task ChangePermissionsAsync(string remotePath, short decimalOctalMode, bool recursive = false, bool isDirectory = false)
+    {
+        if (_sftpClient is null) return;
+        await _sftpLock.WaitAsync();
+        try
+        {
+            await Task.Run(() =>
+            {
+                if (recursive && isDirectory)
+                    ChangePermissionsRecursive(_sftpClient, remotePath, decimalOctalMode);
+                else
+                    _sftpClient.ChangePermissions(remotePath, decimalOctalMode);
+            });
+            InvalidateCache(GetRemoteParent(remotePath));
+            if (recursive && isDirectory) InvalidateCache(remotePath);
+        }
+        finally
+        {
+            _sftpLock.Release();
+        }
+    }
 
     public void Disconnect()
     {
         _readCts?.Cancel();
         _readCts?.Dispose();
         _readCts = null;
+
+        _dirCache.Clear();
 
         try { _shellStream?.Dispose(); } catch { }
         _shellStream = null;
@@ -281,9 +465,16 @@ public sealed class SshSessionService : IDisposable
             ConnectionStateChanged?.Invoke(false, "Disconnected");
     }
 
-    public void Dispose() => Disconnect();
+    public void Dispose()
+    {
+        Disconnect();
+        _sftpLock.Dispose();
+    }
 
-    private void StartShellReader()
+    /// <summary>
+    /// True event-driven blocking ReadAsync loop with zero polling delay for instant real-time terminal output.
+    /// </summary>
+    private void StartRealTimeShellReader()
     {
         _readCts = new CancellationTokenSource();
         var ct = _readCts.Token;
@@ -292,35 +483,28 @@ public sealed class SshSessionService : IDisposable
 
         _ = Task.Run(async () =>
         {
-            var buffer = new byte[4096];
-            while (!ct.IsCancellationRequested && _sshClient?.IsConnected == true)
+            var buffer = new byte[8192];
+            var decoder = Encoding.UTF8.GetDecoder();
+            var charBuf = new char[8192];
+
+            try
             {
-                try
+                while (!ct.IsCancellationRequested && _sshClient?.IsConnected == true)
                 {
-                    if (stream.DataAvailable)
-                    {
-                        int read = await stream.ReadAsync(buffer, ct);
-                        if (read > 0)
-                        {
-                            string raw = Encoding.UTF8.GetString(buffer, 0, read);
-                            string cleaned = AnsiRegex.Replace(raw, string.Empty).Replace("\r\n", "\n").Replace("\r", "");
-                            if (!string.IsNullOrEmpty(cleaned))
-                                TerminalOutputReceived?.Invoke(cleaned);
-                        }
-                    }
-                    else
-                    {
-                        await Task.Delay(35, ct);
-                    }
+                    int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+                    if (read <= 0) break;
+
+                    int charCount = decoder.GetChars(buffer, 0, read, charBuf, 0, flush: false);
+                    if (charCount > 0)
+                        RawTerminalOutputReceived?.Invoke(new string(charBuf, 0, charCount));
                 }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch
-                {
-                    break;
-                }
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex)
+            {
+                if (!ct.IsCancellationRequested)
+                    RawTerminalOutputReceived?.Invoke($"\r\n\x1b[33m[Session ended: {ex.Message}]\x1b[0m\r\n");
             }
         }, ct);
     }
@@ -375,6 +559,19 @@ public sealed class SshSessionService : IDisposable
         sftp.DeleteDirectory(remoteDir);
     }
 
+    private static void ChangePermissionsRecursive(SftpClient sftp, string remoteDir, short decimalOctalMode)
+    {
+        sftp.ChangePermissions(remoteDir, decimalOctalMode);
+        foreach (var entry in sftp.ListDirectory(remoteDir))
+        {
+            if (entry.Name is "." or "..") continue;
+            if (entry.IsDirectory)
+                ChangePermissionsRecursive(sftp, entry.FullName, decimalOctalMode);
+            else
+                sftp.ChangePermissions(entry.FullName, decimalOctalMode);
+        }
+    }
+
     public static string NormalizeRemotePath(string path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "/";
@@ -397,13 +594,18 @@ public sealed class SshSessionService : IDisposable
         return idx <= 0 ? "/" : p[..idx];
     }
 
-    private static string FormatPermissions(SftpFileAttributes a)
+    private static string FormatPermissions(SftpFileAttributes a) => new(
+    [
+        a.OwnerCanRead ? 'r' : '-', a.OwnerCanWrite ? 'w' : '-', a.OwnerCanExecute ? 'x' : '-',
+        a.GroupCanRead ? 'r' : '-', a.GroupCanWrite ? 'w' : '-', a.GroupCanExecute ? 'x' : '-',
+        a.OthersCanRead ? 'r' : '-', a.OthersCanWrite ? 'w' : '-', a.OthersCanExecute ? 'x' : '-'
+    ]);
+
+    private static string FormatOctalPermissions(SftpFileAttributes a)
     {
-        return new string(
-        [
-            a.OwnerCanRead ? 'r' : '-', a.OwnerCanWrite ? 'w' : '-', a.OwnerCanExecute ? 'x' : '-',
-            a.GroupCanRead ? 'r' : '-', a.GroupCanWrite ? 'w' : '-', a.GroupCanExecute ? 'x' : '-',
-            a.OthersCanRead ? 'r' : '-', a.OthersCanWrite ? 'w' : '-', a.OthersCanExecute ? 'x' : '-'
-        ]);
+        int owner = (a.OwnerCanRead ? 4 : 0) + (a.OwnerCanWrite ? 2 : 0) + (a.OwnerCanExecute ? 1 : 0);
+        int group = (a.GroupCanRead ? 4 : 0) + (a.GroupCanWrite ? 2 : 0) + (a.GroupCanExecute ? 1 : 0);
+        int other = (a.OthersCanRead ? 4 : 0) + (a.OthersCanWrite ? 2 : 0) + (a.OthersCanExecute ? 1 : 0);
+        return $"{owner}{group}{other}";
     }
 }

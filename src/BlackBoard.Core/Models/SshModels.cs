@@ -25,6 +25,11 @@ public sealed class RemoteFileItem
     public long SizeBytes { get; set; }
     public DateTime ModifiedUtc { get; set; }
     public string Permissions { get; set; } = string.Empty;
+    public string OctalPermissions { get; set; } = string.Empty;
+
+    public string PermissionsDisplay => IsParentLink
+        ? string.Empty
+        : string.IsNullOrEmpty(OctalPermissions) ? Permissions : $"{OctalPermissions} {Permissions}";
 
     public string BadgeText => IsParentLink ? ".." : (IsDirectory ? "DIR" : FileTreeNode.GetBadgeText(Name));
     public string BadgeColor => IsDirectory || IsParentLink ? "#EAB308" : FileTreeNode.GetBadgeColor(Name);
